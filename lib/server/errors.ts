@@ -4,8 +4,8 @@ import type { ApiError, ApiErrorCode } from '../types';
 
 const STATUS: Record<ApiErrorCode, number> = {
   bad_request: 400,
-  signed_out: 401,
-  not_allowed: 403,
+  locked: 401,
+  wrong_code: 401,
   rate_limited: 429,
   not_configured: 500,
   provider_error: 502,

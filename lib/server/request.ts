@@ -24,9 +24,15 @@ export const editRequestSchema = z.object({
   background: z.string().max(200).optional(),
 });
 
-export async function readBody<T>(req: Request, schema: z.ZodType<T>): Promise<T> {
+export const sessionRequestSchema = z.object({ code: z.string().min(1).max(200) });
+
+export async function readBody<T>(
+  req: Request,
+  schema: z.ZodType<T>,
+  invalid = 'Add one to four JPEG, PNG or WebP photos.'
+): Promise<T> {
   if (!req.headers.get('content-type')?.includes('application/json')) {
-    throw new UserFacingError('bad_request', 'Send the photos as JSON.');
+    throw new UserFacingError('bad_request', 'The request must be JSON.');
   }
   const text = await req.text();
   if (text.length > MAX_BODY_BYTES) {
@@ -40,7 +46,7 @@ export async function readBody<T>(req: Request, schema: z.ZodType<T>): Promise<T
   }
   const parsed = schema.safeParse(json);
   if (!parsed.success) {
-    throw new UserFacingError('bad_request', 'Add one to four JPEG, PNG or WebP photos.');
+    throw new UserFacingError('bad_request', invalid);
   }
   return parsed.data;
 }

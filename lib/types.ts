@@ -18,8 +18,8 @@ export interface AnalyzeResponse {
 }
 
 export type ApiErrorCode =
-  | 'signed_out'
-  | 'not_allowed'
+  | 'locked'
+  | 'wrong_code'
   | 'rate_limited'
   | 'bad_request'
   | 'not_configured'

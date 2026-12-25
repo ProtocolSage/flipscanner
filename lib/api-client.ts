@@ -37,3 +37,9 @@ export const requestBackground = (body: {
   itemName: string;
   background?: string;
 }) => postJson<{ image: string; costUsd: number | null }>('/api/enhance-backgrounds', body);
+
+export const requestUnlock = (code: string) => postJson<{ ok: true }>('/api/session', { code });
+
+export async function requestLock(): Promise<void> {
+  await fetch('/api/session', { method: 'DELETE' }).catch(() => undefined);
+}

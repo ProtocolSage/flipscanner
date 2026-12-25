@@ -1,3 +1,4 @@
+import { ApiFailure } from './api-client';
 import { valueItem } from './pricing';
 import type { ScanStorage } from './storage';
 import type {
@@ -23,6 +24,8 @@ export interface Snapshot {
   loaded: boolean;
   /** Set when the browser refuses to store data, for example in private mode. */
   storageError: boolean;
+  /** The server wants the access code. Scans wait until unlock() is called. */
+  locked: boolean;
 }
 
 function firstDraft(result: AnalyzeResponse): ListingDraft {
@@ -37,7 +40,7 @@ function firstDraft(result: AnalyzeResponse): ListingDraft {
 
 /** Owns every scan and runs the queue, so scanning continues while the user moves on. */
 export class ScanStore {
-  private snapshot: Snapshot = { scans: [], loaded: false, storageError: false };
+  private snapshot: Snapshot = { scans: [], loaded: false, storageError: false, locked: false };
   private listeners = new Set<() => void>();
   private running = new Map<string, AbortController>();
   /** Photos of new scans, so a scan still runs if the browser won't store them. */
@@ -45,6 +48,13 @@ export class ScanStore {
   private loading: Promise<void> | null = null;
 
   constructor(private readonly deps: Deps) {}
+
+  lock = () => this.set({ locked: true });
+
+  unlock = () => {
+    this.set({ locked: false });
+    this.pump();
+  };
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -138,6 +148,7 @@ export class ScanStore {
   }
 
   private pump() {
+    if (this.snapshot.locked) return;
     // Oldest first, so results arrive in the order the items were photographed.
     const queued = this.snapshot.scans.filter((s) => s.state.status === 'queued').reverse();
     for (const scan of queued) {
@@ -174,8 +185,14 @@ export class ScanStore {
       }));
       if (!this.snapshot.storageError) this.pendingPhotos.delete(scan.id);
     } catch (e) {
-      const message = e instanceof Error ? e.message : 'The scan failed. Try again.';
-      if (!abort.signal.aborted) this.fail(scan.id, message);
+      if (abort.signal.aborted) return;
+      if (e instanceof ApiFailure && e.code === 'locked') {
+        // Nothing was billed. Keep the scan in line until the code is entered.
+        this.lock();
+        this.setState(scan.id, { status: 'queued' });
+        return;
+      }
+      this.fail(scan.id, e instanceof Error ? e.message : 'The scan failed. Try again.');
     } finally {
       this.running.delete(scan.id);
       this.pump();

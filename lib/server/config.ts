@@ -18,10 +18,7 @@ export function serverConfig() {
     model: process.env.XAI_MODEL || 'grok-4.7',
     imageModel: process.env.XAI_IMAGE_MODEL || 'grok-imagine-image-2.0',
     effort: isEffort(effort) ? effort : ('medium' as const),
-    allowedEmails: (process.env.ALLOWED_EMAILS ?? '')
-      .split(',')
-      .map((e) => e.trim().toLowerCase())
-      .filter(Boolean),
+    accessCode: (process.env.ACCESS_CODE ?? '').trim(),
     scansPerDay: positiveInt(process.env.SCANS_PER_DAY, 200),
     editsPerDay: positiveInt(process.env.PHOTO_EDITS_PER_DAY, 40),
   };

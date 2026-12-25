@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { openDB } from 'idb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiFailure } from '@/lib/api-client';
 import { ScanStore } from '@/lib/scan-store';
 import type { ScanStorage } from '@/lib/storage';
 import type { AnalyzeResponse, PhotoSet, ScanRecord, ScanRequest } from '@/lib/types';
@@ -48,6 +49,23 @@ describe('ScanStore', () => {
     calls[0].resolve(makeResponse());
     await tick();
     expect(ids.map(statusOf)).toEqual(['ready', 'scanning', 'scanning', 'queued']);
+  });
+
+  it('holds scans in line when the session ends, then runs them once unlocked', async () => {
+    const { store, calls, statusOf } = setup();
+    const ids = [await store.add([photo()], null, REQUEST), await store.add([photo()], null, REQUEST), await store.add([photo()], null, REQUEST)];
+    await tick();
+    for (const c of calls) c.reject(new ApiFailure('locked', 'Enter the access code to scan.'));
+    await tick();
+    expect(store.getSnapshot().locked).toBe(true);
+    expect(ids.map(statusOf)).toEqual(['queued', 'queued', 'queued']);
+    expect(calls).toHaveLength(2);
+    store.unlock();
+    await tick();
+    expect(calls).toHaveLength(4);
+    calls[2].resolve(makeResponse());
+    await tick();
+    expect(statusOf(ids[0])).toBe('ready');
   });
 
   it('keeps going after a failure and can retry it', async () => {

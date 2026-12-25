@@ -1,13 +1,29 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeAnalysis } from './fixtures';
 
-const clerk = vi.hoisted(() => ({ userId: 'user_1' as string | null, email: 'pablo@example.com', status: 'verified' }));
-vi.mock('@clerk/nextjs/server', () => ({
-  auth: async () => ({ userId: clerk.userId }),
-  clerkClient: async () => ({
-    users: { getUser: async () => ({ primaryEmailAddress: { emailAddress: clerk.email, verification: { status: clerk.status } } }) },
+const CODE = 'purple-bear-1997';
+
+/** Stands in for the browser's cookie store. */
+const jar = vi.hoisted(() => new Map<string, string>());
+vi.mock('next/headers', () => ({
+  cookies: async () => ({
+    get: (name: string) => (jar.has(name) ? { value: jar.get(name) } : undefined),
+    set: (name: string, value: string) => void jar.set(name, value),
+    delete: (name: string) => void jar.delete(name),
   }),
 }));
+
+async function unlock(code: string, address = '1.1.1.1') {
+  const { POST } = await import('@/app/api/session/route');
+  const res = await POST(
+    new Request('http://t.test/api/session', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-forwarded-for': address },
+      body: JSON.stringify({ code }),
+    })
+  );
+  return { status: res.status, json: await res.json() };
+}
 
 const IMAGE = { mediaType: 'image/jpeg', data: 'A'.repeat(200) };
 const fetchMock = vi.fn<typeof fetch>();
@@ -39,33 +55,69 @@ async function call(body: unknown, init: { path?: 'analyze' | 'enhance-backgroun
 }
 const sent = (i: number) => JSON.parse(String(fetchMock.mock.calls[i][1]?.body));
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.resetModules();
-  Object.assign(clerk, { userId: 'user_1', email: 'pablo@example.com', status: 'verified' });
+  jar.clear();
+  vi.stubEnv('ACCESS_CODE', CODE);
   vi.stubEnv('XAI_API_KEY', 'secret-key');
   fetchMock.mockReset();
   vi.stubGlobal('fetch', fetchMock);
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  await unlock(CODE);
 });
 
 describe('who can spend money', () => {
-  it.each(['analyze', 'enhance-backgrounds'] as const)('%s turns away signed-out callers before calling xAI', async (path) => {
-    clerk.userId = null;
-    expect((await call({ images: [IMAGE] }, { path })).status).toBe(401);
+  it.each(['analyze', 'enhance-backgrounds'] as const)('%s turns away a locked caller before calling xAI', async (path) => {
+    jar.clear();
+    const { status, json } = await call({ images: [IMAGE] }, { path });
+    expect([status, json.code]).toEqual([401, 'locked']);
     expect(fetchMock).not.toHaveBeenCalled();
   });
-  it('enforces the email list, ignoring case', async () => {
-    vi.stubEnv('ALLOWED_EMAILS', 'Pablo@Example.com, friend@example.com');
-    fetchMock.mockImplementation(async () => xaiReply(makeAnalysis()));
-    expect((await call({ images: [IMAGE] })).status).toBe(200);
-    vi.resetModules();
-    clerk.email = 'stranger@example.com';
-    expect((await call({ images: [IMAGE] })).json.code).toBe('not_allowed');
+  it('rejects a forged, altered or expired session', async () => {
+    const { createToken, readToken } = await import('@/lib/server/session');
+    const good = createToken(CODE, 1000);
+    const [expires, id, signature] = good.split('.');
+    expect(readToken(good, CODE, 2000)).toBe(id);
+    expect(readToken(`${Number(expires) + 1e12}.${id}.${signature}`, CODE, 2000)).toBeNull();
+    expect(readToken(`${expires}.someone-else.${signature}`, CODE, 2000)).toBeNull();
+    expect(readToken(createToken('another-code', 1000), CODE, 2000)).toBeNull();
+    expect(readToken(good, CODE, Number(expires) + 1)).toBeNull();
+    for (const junk of [undefined, '', 'a', '..', `${good}.x`]) expect(readToken(junk, CODE, 2000)).toBeNull();
   });
-  it('does not accept an unverified email on the list', async () => {
-    vi.stubEnv('ALLOWED_EMAILS', 'pablo@example.com');
-    clerk.status = 'unverified';
-    expect((await call({ images: [IMAGE] })).status).toBe(403);
+  it('locks every device out when the code changes', async () => {
+    vi.stubEnv('ACCESS_CODE', 'a-brand-new-code');
+    expect((await call({ images: [IMAGE] })).status).toBe(401);
+  });
+  it('stays shut when no code, or a short one, is set', async () => {
+    for (const code of ['', 'short']) {
+      vi.stubEnv('ACCESS_CODE', code);
+      expect((await call({ images: [IMAGE] })).json.code).toBe('not_configured');
+      expect((await unlock(code || 'x')).json.code).toBe('not_configured');
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it('refuses a wrong code and sets no session', async () => {
+    jar.clear();
+    expect((await unlock('purple-bear-1998')).json.code).toBe('wrong_code');
+    expect(jar.size).toBe(0);
+  });
+  it('stops code guessing, even once the guess is right', async () => {
+    const codes = [];
+    for (let i = 0; i < 9; i++) codes.push((await unlock(`guess-number-${i}`, '6.6.6.6')).status);
+    expect(codes.at(-1)).toBe(429);
+    expect((await unlock(CODE, '6.6.6.6')).status).toBe(429);
+    expect((await unlock(CODE, '7.7.7.7')).status).toBe(200);
+  });
+  it('counts the daily cap across sessions, so entering the code again does not reset it', async () => {
+    vi.stubEnv('SCANS_PER_DAY', '2');
+    fetchMock.mockImplementation(async () => new Response('{}', { status: 500 }));
+    const statuses = [];
+    for (let i = 0; i < 3; i++) {
+      await unlock(CODE, `9.9.9.${i}`);
+      statuses.push((await call({ images: [IMAGE] })).status);
+    }
+    expect(statuses[1]).not.toBe(429);
+    expect(statuses[2]).toBe(429);
   });
   it('stops a runaway loop', async () => {
     fetchMock.mockImplementation(async () => xaiReply(makeAnalysis()));
