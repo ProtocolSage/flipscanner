@@ -1,12 +1,12 @@
 # Repository Guidelines
 
 ## Project Structure & Module Organization
-`app/` holds the Next.js App Router entry points and the two API routes. Screens live in `components/`, browser hooks in `hooks/`, and everything else in `lib/`. Code under `lib/server/` imports `server-only` and must never reach the client. Theme tokens are in `tailwind.config.ts`; there are no other color values in components. See the README for a file map.
+`app/` holds the Next.js App Router entry points and the API routes. Screens live in `components/`, browser hooks in `hooks/`, and everything else in `lib/`. Code under `lib/server/` imports `server-only` and must never reach the client. Sticker colors are in `tailwind.config.ts` and each has one meaning; the neutrals that flip for dark mode are in `app/globals.css`. Components use those names, never hex values (`icon-art.tsx` is the exception). See the README for a file map.
 
 Three rules hold the design together:
 - The model supplies evidence, never totals, fees, profit or verdicts. Those are computed in `lib/pricing.ts`.
 - A comp found online counts toward a price only when `lib/evidence.ts` marks it as sourced.
-- Every route that spends money calls `requireUser()` first.
+- Every route that spends money calls `requireSession()` first.
 
 ## Build, Test, and Development Commands
 Use `pnpm` by default because `pnpm-lock.yaml` is committed.

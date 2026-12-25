@@ -3,43 +3,70 @@
 @tailwind utilities;
 
 @layer base {
-  html {
+  :root {
+    color-scheme: light;
+    --ground: 255 255 255;
+    --raised: 238 240 245;
+    --line: 209 212 222;
+    --text: 0 0 0;
+    --soft: 84 88 102;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --ground: 0 0 0;
+      --raised: 28 29 35;
+      --line: 62 65 76;
+      --text: 255 255 255;
+      --soft: 176 180 194;
+    }
+  }
+
+  /* The camera is always dark, whatever the phone is set to. */
+  .always-dark {
     color-scheme: dark;
+    --ground: 0 0 0;
+    --raised: 32 33 40;
+    --line: 70 73 85;
+    --text: 255 255 255;
+    --soft: 182 186 200;
+  }
+
+  html {
     -webkit-tap-highlight-color: transparent;
     touch-action: manipulation;
   }
 
   body {
-    @apply bg-velvet font-sans text-base text-paper antialiased;
+    @apply bg-ground font-sans text-[17px] leading-snug text-text antialiased;
     min-height: 100dvh;
-    overscroll-behavior-y: contain;
+    overscroll-behavior-y: none;
   }
 
   /* iOS zooms the page when a focused field is under 16px. */
   input,
   select,
   textarea {
-    font-size: 16px;
+    font-size: 17px;
   }
 
+  /* Two rings, so focus shows on black, white and every sticker color. */
   :focus-visible {
-    outline: 3px solid theme('colors.signal');
-    outline-offset: 2px;
+    outline: 3px solid #fff;
+    outline-offset: 1px;
+    box-shadow: 0 0 0 7px #000;
   }
 
   dialog::backdrop {
-    background: rgb(5 8 24 / 0.75);
+    background: rgb(0 0 0 / 0.6);
   }
 }
 
 @layer components {
-  /* A swing tag: clipped corners on the left and a punched hole. */
-  .swing-tag {
-    --cut: 34px;
-    transform-origin: 22px 50%;
-    clip-path: polygon(var(--cut) 0, 100% 0, 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut));
-    -webkit-mask: radial-gradient(circle 8px at 24px 50%, transparent 7.5px, #000 8px);
-    mask: radial-gradient(circle 8px at 24px 50%, transparent 7.5px, #000 8px);
+  /* Hatching marks a price nobody has proven yet. */
+  .hatched {
+    background-image: repeating-linear-gradient(-45deg, rgb(0 0 0 / 0.1) 0 9px, transparent 9px 20px);
   }
 
   .no-scrollbar {
@@ -47,6 +74,41 @@
   }
   .no-scrollbar::-webkit-scrollbar {
     display: none;
+  }
+
+  .price-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 44px;
+    width: 100%;
+    background: transparent;
+    cursor: pointer;
+  }
+  .price-slider::-webkit-slider-runnable-track {
+    height: 12px;
+    border-radius: 6px;
+    background: linear-gradient(to right, rgb(var(--text)) var(--fill), rgb(var(--line)) var(--fill));
+  }
+  .price-slider::-moz-range-track {
+    height: 12px;
+    border-radius: 6px;
+    background: linear-gradient(to right, rgb(var(--text)) var(--fill), rgb(var(--line)) var(--fill));
+  }
+  .price-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    margin-top: -14px;
+    width: 40px;
+    height: 40px;
+    border-radius: 20px;
+    border: 5px solid rgb(var(--text));
+    background: #ffe500;
+  }
+  .price-slider::-moz-range-thumb {
+    width: 30px;
+    height: 30px;
+    border-radius: 20px;
+    border: 5px solid rgb(var(--text));
+    background: #ffe500;
   }
 }
 
@@ -57,5 +119,6 @@
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

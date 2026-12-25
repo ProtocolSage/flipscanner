@@ -2,43 +2,36 @@
 
 import { Check, Copy } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import type { ButtonHTMLAttributes, ReactNode, RefObject } from 'react';
 
 const VARIANT = {
-  primary: 'bg-foil text-velvet hover:bg-[#ffcb60] active:bg-[#dfa42c]',
-  secondary: 'border border-seam bg-case text-paper hover:border-mist active:bg-velvet',
-  quiet: 'text-mist hover:text-paper active:text-paper',
-  danger: 'border border-coral/60 text-coral hover:bg-coral/10',
+  solid: 'bg-text text-ground',
+  lemon: 'bg-lemon text-black disabled:bg-raised disabled:text-soft disabled:opacity-100',
+  punch: 'bg-punch text-black',
+  raised: 'bg-raised text-text',
+  plain: 'text-text',
 } as const;
 
-export function Button({
-  variant = 'secondary',
-  className = '',
-  ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: keyof typeof VARIANT }) {
+const BASE =
+  'inline-flex shrink-0 items-center justify-center gap-2 rounded-full font-semibold transition-transform duration-150 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100';
+
+export function Button({ variant = 'raised', className = '', ...props }: ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: keyof typeof VARIANT;
+}) {
+  return <button type="button" className={`${BASE} min-h-12 px-5 ${VARIANT[variant]} ${className}`} {...props} />;
+}
+
+/** Links that look like buttons. */
+export const linkButton = (variant: keyof typeof VARIANT) => `${BASE} min-h-12 px-5 ${VARIANT[variant]}`;
+
+export function IconButton({ label, className = '', ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
   return (
-    <button
-      type="button"
-      className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${VARIANT[variant]} ${className}`}
-      {...props}
-    />
+    <button type="button" aria-label={label} title={label} className={`${BASE} size-12 ${className}`} {...props} />
   );
 }
 
 export const FIELD =
-  'w-full min-h-11 rounded-lg border border-seam bg-velvet px-3 py-2 text-paper placeholder:text-mist/70';
-
-export function Section({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="border-t border-seam pt-5">
-      <div className="mb-3 flex min-h-8 items-center justify-between gap-3">
-        <h2 className="text-lg font-bold">{title}</h2>
-        {aside}
-      </div>
-      {children}
-    </section>
-  );
-}
+  'w-full min-h-12 rounded-2xl border-0 bg-raised px-4 py-3 text-text placeholder:text-soft aria-[invalid=true]:shadow-[inset_0_0_0_2px_theme(colors.punch)]';
 
 /** Shows a stored photo and frees its URL when the image goes away. */
 export function BlobImage({ blob, alt, className }: { blob: Blob; alt: string; className?: string }) {
@@ -63,10 +56,9 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
     return () => clearTimeout(t);
   }, [copied]);
   return (
-    <Button
-      variant="quiet"
-      className="-mr-3 px-3 text-sm"
-      aria-label={copied ? `${label} copied` : `Copy ${label.toLowerCase()}`}
+    <IconButton
+      label={copied ? `${label} copied` : `Copy ${label.toLowerCase()}`}
+      className={copied ? 'animate-stick bg-lime text-black' : 'text-soft'}
       onClick={() => {
         navigator.clipboard.writeText(text).then(
           () => setCopied(true),
@@ -74,20 +66,34 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
         );
       }}
     >
-      {copied ? <Check className="size-4 text-mint" aria-hidden /> : <Copy className="size-4" aria-hidden />}
-      {copied ? 'Copied' : 'Copy'}
-    </Button>
+      {copied ? <Check className="size-5" aria-hidden /> : <Copy className="size-5" aria-hidden />}
+    </IconButton>
   );
 }
 
-export function ConfirmButton({
-  label,
-  question,
-  detail,
-  confirmLabel,
-  onConfirm,
-}: {
-  label: ReactNode;
+/** A native dialog that rises from the bottom edge, where a thumb can reach it. */
+export function Sheet({ dialogRef, title, children }: {
+  dialogRef: RefObject<HTMLDialogElement | null>;
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-label={title}
+      onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}
+      className="mx-auto mb-0 mt-auto w-full max-w-lg rounded-t-[32px] bg-ground p-0 text-text"
+    >
+      <div className="px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-6">
+        <h2 className="mb-4 font-display text-2xl font-bold">{title}</h2>
+        {children}
+      </div>
+    </dialog>
+  );
+}
+
+export function ConfirmButton({ children, question, detail, confirmLabel, onConfirm }: {
+  children: ReactNode;
   question: string;
   detail: string;
   confirmLabel: string;
@@ -96,20 +102,12 @@ export function ConfirmButton({
   const ref = useRef<HTMLDialogElement>(null);
   return (
     <>
-      <Button variant="danger" onClick={() => ref.current?.showModal()}>
-        {label}
-      </Button>
-      <dialog
-        ref={ref}
-        aria-label={question}
-        className="m-auto w-[min(26rem,calc(100vw-2rem))] rounded-xl border border-seam bg-case p-5 text-paper"
-      >
-        <p className="text-lg font-bold">{question}</p>
-        <p className="mt-2 text-mist">{detail}</p>
-        <div className="mt-5 flex justify-end gap-3">
-          <Button onClick={() => ref.current?.close()}>Keep it</Button>
+      <Button className="w-full" onClick={() => ref.current?.showModal()}>{children}</Button>
+      <Sheet dialogRef={ref} title={question}>
+        <p className="text-soft">{detail}</p>
+        <div className="mt-6 grid gap-2">
           <Button
-            variant="danger"
+            variant="punch"
             onClick={() => {
               ref.current?.close();
               onConfirm();
@@ -117,8 +115,9 @@ export function ConfirmButton({
           >
             {confirmLabel}
           </Button>
+          <Button onClick={() => ref.current?.close()}>Keep it</Button>
         </div>
-      </dialog>
+      </Sheet>
     </>
   );
 }

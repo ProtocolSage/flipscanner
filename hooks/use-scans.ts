@@ -8,7 +8,7 @@ import { storage } from '@/lib/storage';
 
 export const scanStore = new ScanStore({ storage, analyze: requestAnalysis, encode: encodeForUpload });
 
-const SERVER_SNAPSHOT: Snapshot = { scans: [], loaded: false, storageError: false };
+const SERVER_SNAPSHOT: Snapshot = { scans: [], loaded: false, storageError: false, locked: false };
 
 export function useScans(): Snapshot {
   const snapshot = useSyncExternalStore(

@@ -31,12 +31,15 @@ pnpm dev
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `XAI_API_KEY` | required | From https://console.x.ai |
-| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` | required | From https://dashboard.clerk.com |
-| `ALLOWED_EMAILS` | anyone signed in | Comma-separated accounts that may scan. Set this. |
+| `ACCESS_CODE` | required | The code people type once per phone. At least 8 characters |
 | `XAI_MODEL` | `grok-4.7` | `grok-4.3` costs less per token |
 | `XAI_REASONING_EFFORT` | `medium` | `low`, `medium` or `high` |
 | `XAI_IMAGE_MODEL` | `grok-imagine-image-2.0` | Used for "Clean background" |
-| `SCANS_PER_DAY`, `PHOTO_EDITS_PER_DAY` | `200`, `40` | Per user |
+| `SCANS_PER_DAY`, `PHOTO_EDITS_PER_DAY` | `200`, `40` | For everyone together |
+
+### Who can use it
+
+There are no accounts. Whoever has the access code can scan, and a phone stays unlocked for 180 days. To shut someone out, change `ACCESS_CODE` and redeploy: every phone is locked until the new code is typed. Choose a code that is hard to guess.
 
 The limits are counted in memory by each server instance, so they stop runaway loops, not a determined attacker. Set a spending limit in the xAI console as the hard stop.
 
@@ -55,19 +58,21 @@ pnpm typecheck && pnpm lint && pnpm test && pnpm build
 ## Where things are
 
 ```
-app/api/            the two routes that spend money; both start with requireUser()
+app/api/            two routes that spend money, both behind requireSession(), and the code check
 components/         one file per screen or panel
-hooks/              scan store binding, wake lock, hash routes
+hooks/              camera, scan store binding, wake lock, hash routes
 lib/analysis.ts     the one definition of what the model returns
 lib/evidence.ts     which prices are allowed to count
 lib/pricing.ts      fees, profit, price options, buy/maybe/pass
 lib/scan-store.ts   the scan queue
+lib/verdict.ts      the word and color each item gets
 lib/storage.ts      IndexedDB, including the upgrade from version 1
 lib/server/         xAI client, prompt, access checks, limits
 ```
 
 ## Good to know
 
+- The camera needs HTTPS, or `localhost` in development.
 - Items and photos live only in this browser on this device. Safari can clear them for sites you haven't visited in a while, so add the app to your Home Screen and export a CSV now and then.
 - eBay fees are the US rates for sellers without a Store, as published in December 2026. eBay also charges its fee on the buyer's sales tax, which the app leaves out, so real profit is slightly lower.
 - "Clean background" is an AI edit. The original photo is always kept, and the edited copy is labeled.

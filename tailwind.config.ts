@@ -1,37 +1,49 @@
 import type { Config } from 'tailwindcss';
 
+/** Neutrals flip with the phone's light or dark setting. See app/globals.css. */
+const neutral = (name: string) => `rgb(var(--${name}) / <alpha-value>)`;
+
 const config: Config = {
-  content: ['./app/**/*.{ts,tsx}', './components/**/*.{ts,tsx}'],
+  content: ['./app/**/*.{ts,tsx}', './components/**/*.{ts,tsx}', './lib/verdict.ts'],
   theme: {
     extend: {
       colors: {
-        velvet: '#0e1430', // ground: the lining of a display case
-        case: '#182044', // raised surfaces
-        seam: '#33407a', // borders and dividers
-        paper: '#eef1fb', // main text
-        mist: '#aab4da', // secondary text
-        foil: '#f6bb42', // brand gold, prices, main action
-        mint: '#6fe3a5', // buy, proven prices
-        coral: '#ff9488', // pass, errors
-        signal: '#5fe9dc', // live scanning and focus only
+        ground: neutral('ground'),
+        raised: neutral('raised'),
+        line: neutral('line'),
+        text: neutral('text'),
+        soft: neutral('soft'),
+        // Fluorescent price-sticker colors. Each has one meaning, always sits
+        // behind black text, and is never used as a text color.
+        lemon: '#ffe500', // your price
+        lime: '#3df07f', // buy, and prices proven by sales
+        tang: '#ffa04a', // maybe
+        punch: '#ff76a4', // pass, and errors
+        sky: '#74d6ff', // working right now
       },
       fontFamily: {
-        sans: ['"Sofia Sans Variable"', 'system-ui', 'sans-serif'],
-        tag: ['"Sofia Sans Extra Condensed Variable"', '"Arial Narrow"', 'sans-serif'],
+        sans: ['"Funnel Sans Variable"', 'system-ui', 'sans-serif'],
+        display: ['"Funnel Display Variable"', 'system-ui', 'sans-serif'],
       },
       keyframes: {
-        sweep: { '0%,100%': { top: '6%' }, '50%': { top: '92%' } },
-        swing: {
-          '0%': { transform: 'rotate(0)' },
-          '25%': { transform: 'rotate(-1.6deg)' },
-          '55%': { transform: 'rotate(1deg)' },
-          '80%': { transform: 'rotate(-0.4deg)' },
-          '100%': { transform: 'rotate(0)' },
+        sweep: { '0%,100%': { top: '2%' }, '50%': { top: '96%' } },
+        flood: {
+          from: { clipPath: 'circle(8% at 22% 34%)' },
+          to: { clipPath: 'circle(150% at 22% 34%)' },
         },
+        drop: { from: { transform: 'translateY(-120%)' }, to: { transform: 'none' } },
+        stick: {
+          from: { transform: 'scale(1.35) rotate(-8deg)', opacity: '0' },
+          to: { transform: 'none', opacity: '1' },
+        },
+        blink: { from: { opacity: '0.85' }, to: { opacity: '0' } },
       },
       animation: {
-        sweep: 'sweep 2.4s ease-in-out infinite',
-        swing: 'swing 700ms ease-out',
+        sweep: 'sweep 2.2s ease-in-out infinite',
+        flood: 'flood 620ms cubic-bezier(0.2, 0.8, 0.2, 1)',
+        drop: 'drop 420ms cubic-bezier(0.2, 0.9, 0.3, 1.1)',
+        stick: 'stick 260ms cubic-bezier(0.2, 0.9, 0.3, 1.2)',
+        blink: 'blink 260ms ease-out forwards',
       },
     },
   },
