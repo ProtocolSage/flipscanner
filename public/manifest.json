@@ -1,11 +1,11 @@
 {
   "name": "FlipScanner",
   "short_name": "FlipScanner",
-  "description": "Scan, appraise, and list collectibles on eBay",
+  "description": "Photograph a find, check what it sells for, and get an eBay listing.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0a0a0a",
-  "theme_color": "#0a0a0a",
+  "background_color": "#0e1430",
+  "theme_color": "#0e1430",
   "orientation": "portrait",
   "icons": [
     {
