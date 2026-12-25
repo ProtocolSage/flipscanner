@@ -1,113 +1,73 @@
 # FlipScanner
 
-Collectibles resale copilot. Point a camera at a Beanie Baby, vinyl, card, or vintage find — get identification, live sold comps, and a BUY/PASS/MAYBE verdict with a target buy price. Powered by **xAI Grok** vision + live web search in a single round trip.
+Photograph a secondhand item and get three things: what it is, what it really sells for, and an eBay listing ready to paste. Built for an iPhone, for one or two people working through a pile.
 
-## Stack
+## How prices work
 
-- **Next.js 14** (App Router, TypeScript, strict)
-- **Tailwind** for styling
-- **lucide-react** icons
-- **idb** for IndexedDB persistence (scan history)
-- **xAI Grok API** — `grok-4-1-fast` for vision + agentic live search
+The model supplies evidence. The code does the math (`lib/pricing.ts`). Each price says where it came from, strongest first:
 
-## Architecture
+| Shown as | Source |
+| --- | --- |
+| Sold prices you entered | You read them on eBay |
+| Sales found online | Completed sales on pages the search opened |
+| Asking or guide prices | Live listings and price guides, never mixed with sales |
+| A guess | The model's own range, when nothing was found |
 
-```
-┌─────────────────────┐          ┌──────────────────────┐         ┌────────────────┐
-│  Client (app/page)  │          │  /api/analyze route  │         │    xAI Grok    │
-│                     │          │                      │         │                │
-│  • Camera/upload    │  POST    │  • Validates input   │  HTTPS  │  grok-4-1-fast │
-│  • Resize to 1600px │ ───────▶ │  • Builds prompt     │ ──────▶ │  vision +      │
-│  • Tailwind UI      │   JSON   │  • Calls xAI         │  Bearer │  live search   │
-│  • IndexedDB (idb)  │          │  • Parses JSON       │         │  (web + X)     │
-│                     │ ◀─────── │                      │ ◀────── │                │
-└─────────────────────┘  result  └──────────────────────┘  JSON   └────────────────┘
-```
+Two rules keep invented numbers out:
 
-The API key lives **only on the server** (`XAI_API_KEY`). The client never sees it.
+- A price found online counts only if its page is in the list of pages xAI says its search returned (`lib/evidence.ts`). That confirms the page, not the number on it, so each price links to its source.
+- The app never says "Buy" on a guess, on asking prices, or when it is under 60% sure what the item is.
+
+**eBay hides sold listings from signed-out visitors** (since July 2026), so no AI search can read them. "See what sold on eBay" opens that search in your own browser, where you are signed in. Type in two or three prices and everything recalculates.
 
 ## Setup
 
 ```bash
-cd flipscanner
-pnpm install          # or npm install / yarn
-cp .env.example .env.local
-# edit .env.local and paste your xAI key
+pnpm install
+cp .env.example .env.local   # then fill it in
 pnpm dev
 ```
 
-Open http://localhost:3000.
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `XAI_API_KEY` | required | From https://console.x.ai |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` | required | From https://dashboard.clerk.com |
+| `ALLOWED_EMAILS` | anyone signed in | Comma-separated accounts that may scan. Set this. |
+| `XAI_MODEL` | `grok-4.7` | `grok-4.3` costs less per token |
+| `XAI_REASONING_EFFORT` | `medium` | `low`, `medium` or `high` |
+| `XAI_IMAGE_MODEL` | `grok-imagine-image-2.0` | Used for "Clean background" |
+| `SCANS_PER_DAY`, `PHOTO_EDITS_PER_DAY` | `200`, `40` | Per user |
 
-> **Camera note:** `getUserMedia` requires HTTPS on mobile. `localhost` works in desktop dev, but to test on a phone you'll need either an HTTPS tunnel (ngrok, cloudflared) or a real deployment.
+The limits are counted in memory by each server instance, so they stop runaway loops, not a determined attacker. Set a spending limit in the xAI console as the hard stop.
 
-## Deploy
+Every result shows what xAI billed for that scan.
 
-### Vercel (recommended)
+### Deploying to Vercel
+
+Add the variables above to the project. A scan can take up to three minutes, which needs [Fluid compute](https://vercel.com/docs/fluid-compute). Without it, a Hobby project is limited to 60 seconds: lower `maxDuration` in `app/api/analyze/route.ts` and the two timeouts in `lib/server/xai.ts`.
+
+## Checks
 
 ```bash
-pnpm build            # sanity check
-vercel                # follow prompts
-vercel env add XAI_API_KEY production
+pnpm typecheck && pnpm lint && pnpm test && pnpm build
 ```
 
-Works on the Hobby tier. The `/api/analyze` route has `maxDuration = 60` for slow Grok searches.
-
-### Cloudflare Pages / self-hosted
-
-Standard Next.js output works. If you need Edge runtime, change `runtime = 'nodejs'` in `app/api/analyze/route.ts` — but Node runtime is preferred here for the longer timeout.
-
-## How the engine works
-
-Every scan sends 1-4 images + category/condition/price hints to the server route. The route builds a structured prompt instructing Grok to:
-
-1. Identify the item precisely (maker, year, variant, edition)
-2. Run 1-3 live web searches for **sold** comps (eBay + X)
-3. Assess condition from the images
-4. Return a strict JSON object with the verdict
-
-`response_format: { type: "json_object" }` + a schema-in-prompt keeps output parseable. Fallback parsing handles edge cases (fenced blocks, preamble text).
-
-### Cost per scan
-
-Rough ballpark — confirm current rates at [x.ai/api](https://x.ai/api):
-
-- Input tokens: ~2-6k depending on image detail
-- Output tokens: ~500-1500
-- Live search: **$0.025 per source retrieved**, capped at `max_search_results: 15` → max ~$0.38/scan in search, typically much less
-
-Budget ~$0.05-$0.40 per scan total. The `max_search_results` cap in `app/api/analyze/route.ts` is your cost knob.
-
-## Configuration
-
-| Env var       | Default          | Description                             |
-| ------------- | ---------------- | --------------------------------------- |
-| `XAI_API_KEY` | *(required)*     | From https://console.x.ai               |
-| `XAI_MODEL`   | `grok-4-1-fast`  | Override to `grok-4` for more precision |
-
-## File map
+## Where things are
 
 ```
-app/
-  layout.tsx              # root layout, metadata, viewport
-  page.tsx                # main client UI (scan / results / history)
-  globals.css             # tailwind + iOS tweaks
-  api/analyze/route.ts    # THE ENGINE — xAI call + parsing
-lib/
-  types.ts                # ScanResult, AnalyzeRequest, ImageSlot
-  storage.ts              # IndexedDB wrapper (idb)
+app/api/            the two routes that spend money; both start with requireUser()
+components/         one file per screen or panel
+hooks/              scan store binding, wake lock, hash routes
+lib/analysis.ts     the one definition of what the model returns
+lib/evidence.ts     which prices are allowed to count
+lib/pricing.ts      fees, profit, price options, buy/maybe/pass
+lib/scan-store.ts   the scan queue
+lib/storage.ts      IndexedDB, including the upgrade from version 1
+lib/server/         xAI client, prompt, access checks, limits
 ```
 
-## Known constraints
+## Good to know
 
-- **Image size**: client resizes to 1600px max / JPEG q=0.85 before upload. Up to 4 images per scan. `next.config.mjs` bumps body limit to 15mb.
-- **Camera on iOS**: needs a user gesture to start; already handled.
-- **History**: stored in IndexedDB, so per-browser, per-device. No cloud sync.
-- **Grok JSON mode**: prompt explicitly says "JSON"; if a future model version rejects JSON mode with images, the fallback parser catches fenced/raw output.
-
-## Extending
-
-- **Barcode scan** → add `BarcodeDetector` API fallback to pre-fill identification
-- **eBay Finding API** → deterministic comps instead of (or alongside) live search
-- **Share sheet** → Web Share API for result screenshots
-- **Bulk mode** → batch-analyze a yard sale in one go (queue + rate limit)
-- **PWA** → add manifest + service worker for offline-capable install
+- Items and photos live only in this browser on this device. Safari can clear them for sites you haven't visited in a while, so add the app to your Home Screen and export a CSV now and then.
+- eBay fees are the US rates for sellers without a Store, as published in December 2026. eBay also charges its fee on the buyer's sales tax, which the app leaves out, so real profit is slightly lower.
+- "Clean background" is an AI edit. The original photo is always kept, and the edited copy is labeled.
