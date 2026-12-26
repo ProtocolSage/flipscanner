@@ -25,12 +25,12 @@ it('repairs swapped, negative and non-finite numbers', () => {
   const a = normalizeAnalysis(
     makeAnalysis({
       estimate: { low: 20, high: 5, reasoning: '' },
-      identification: { name: ' ', maker: '', year: '', variant: '', look: '', confidence: 400, nextPhoto: null },
+      identification: { name: ' ', maker: '', year: '', variant: '', color: '', material: '', look: '', confidence: 400, nextPhoto: null },
     })
   );
   expect(a.estimate).toMatchObject({ low: 5, high: 20 });
   expect(a.identification).toMatchObject({ name: 'Unidentified item', confidence: 100 });
-  const comp = { title: 'x', kind: 'sold' as const, conflict: null, source: '', url: null, date: null };
+  const comp = { title: 'x', kind: 'sold' as const, differs: null, source: '', url: null, date: null };
   expect(normalizeComps([-5, 0, NaN, 9.999].map((price) => ({ ...comp, price }))).map((c) => c.price)).toEqual([10]);
 });
 

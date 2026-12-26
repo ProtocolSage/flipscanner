@@ -27,6 +27,9 @@ export const priceRequestSchema = z.object({
     maker: shortText,
     year: shortText,
     variant: shortText,
+    // Items saved by an earlier build don't have these.
+    color: shortText.default(''),
+    material: shortText.default(''),
     look: shortText.default(''),
     confidence: z.number(),
     nextPhoto: shortText.nullable(),

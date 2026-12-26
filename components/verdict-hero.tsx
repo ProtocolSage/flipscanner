@@ -11,17 +11,15 @@ import { PhotoViewer } from './photo-viewer';
 import { BlobImage } from './ui';
 import { Working } from './working';
 
-function basisText({ basis, count, sameItem }: Valuation): string {
+function basisText({ basis, count }: Valuation): string {
   const n = (one: string, many: string) => `${count} ${count === 1 ? one : many}`;
   switch (basis) {
     case 'your-sales':
       return `From ${n('sold price', 'sold prices')} you entered`;
     case 'web-sales':
-      return `From ${n('sale', 'sales')} of ${sameItem ? 'this item' : 'similar items'} found online`;
+      return `From ${n('sale', 'sales')} found online`;
     case 'web-prices':
-      return sameItem
-        ? `From ${n('asking price', 'asking prices')} for this item, not sales`
-        : `From ${n('asking price', 'asking prices')} for similar items, not sales`;
+      return `From ${n('asking price', 'asking prices')}, not sales`;
     case 'estimate':
       return 'A guess, until real prices are found';
   }
@@ -94,9 +92,7 @@ export function VerdictHero({ scan, progress }: { scan: ReadyScan; progress: Pro
             <p className="mt-4 text-lg font-semibold">
               {verdict.heldBack === 'unproven'
                 ? 'The numbers say buy, but no real sale backs them yet. Check what sold on eBay first.'
-                : valuation.sameItem
-                  ? `The numbers say buy, but Grok is only ${confidence}% sure what this is. Compare it with what sold on eBay first.`
-                  : 'The numbers say buy, but those sales are for similar items. Check what this one sold for on eBay first.'}
+                : `The numbers say buy, but Grok is only ${confidence}% sure what this is. Compare it with what sold on eBay first.`}
             </p>
           )}
         </div>

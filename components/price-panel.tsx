@@ -4,7 +4,8 @@ import { ExternalLink, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import type { CSSProperties } from 'react';
 import { scanStore } from '@/hooks/use-scans';
-import { money, parsePrice, profitFor, type Strategy, type Valuation } from '@/lib/pricing';
+import type { Comp } from '@/lib/evidence';
+import { counts, money, parsePrice, profitFor, type Strategy, type Valuation } from '@/lib/pricing';
 import { describePrices } from '@/lib/progress';
 import type { Progress } from '@/lib/scan-store';
 import type { ReadyScan } from '@/lib/types';
@@ -231,12 +232,35 @@ function Keep({ price, cost, shipping, category, valuation, onPrice, onCost }: {
   );
 }
 
+function CompList({ comps }: { comps: Comp[] }) {
+  return (
+    <ul className="mt-2 divide-y divide-line">
+      {comps.map((c, i) => (
+        <li key={`${c.url}-${i}`}>
+          <a href={c.url ?? undefined} target="_blank" rel="noopener noreferrer" className="flex min-h-16 items-center gap-3 py-3">
+            <span className="min-w-0 flex-1">
+              <span className="line-clamp-2">{c.title}</span>
+              <span className="mt-1 flex items-center gap-2 text-[15px] text-soft">
+                <span className={`rounded-md px-2 py-0.5 text-[13px] font-semibold ${KIND[c.kind].className}`}>{KIND[c.kind].label}</span>
+                <span className="truncate">{c.source}{c.date && `, ${c.date}`}</span>
+              </span>
+              {c.differs && <span className="mt-1 block text-[15px] text-soft">Different: {c.differs}</span>}
+            </span>
+            <span className={`font-display text-2xl font-bold ${c.differs ? 'text-soft' : ''}`}>{money(c.price)}</span>
+            <ExternalLink className="size-4 shrink-0 text-soft" aria-label="Opens the source page" />
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function Found({ scan, progress }: { scan: ReadyScan; progress: Progress | undefined }) {
   const { prices } = scan;
   const all = prices?.status === 'done' ? prices.result.comps : [];
-  // The item itself first, then lookalikes.
-  const comps = all.filter((c) => c.sourced).sort((a, b) => Number(!!a.differs) - Number(!!b.differs));
-  const dropped = all.length - comps.length;
+  const matching = all.filter(counts);
+  const lookalikes = all.filter((c) => c.sourced && c.differs);
+  const dropped = all.length - matching.length - lookalikes.length;
 
   return (
     <section aria-labelledby="found-title">
@@ -247,11 +271,11 @@ function Found({ scan, progress }: { scan: ReadyScan; progress: Progress | undef
           className="mt-3 rounded-2xl bg-sky px-4 py-3 font-medium text-black"
         />
       ) : (
-        comps.length === 0 && (
+        matching.length === 0 && (
           <>
             <p className="mt-2 text-soft">
               {prices?.status === 'done'
-                ? 'No page had a price for a matching item.'
+                ? 'No page had a price for this exact item.'
                 : (prices?.message ?? 'Prices were never checked for this item.')}
             </p>
             <Button className="mt-3" onClick={() => scanStore.recheckPrices(scan.id)}>
@@ -260,25 +284,13 @@ function Found({ scan, progress }: { scan: ReadyScan; progress: Progress | undef
           </>
         )
       )}
-      {comps.length > 0 && (
-        <ul className="mt-2 divide-y divide-line">
-          {comps.map((c, i) => (
-            <li key={`${c.url}-${i}`}>
-              <a href={c.url ?? undefined} target="_blank" rel="noopener noreferrer" className="flex min-h-16 items-center gap-3 py-3">
-                <span className="min-w-0 flex-1">
-                  <span className="line-clamp-2">{c.title}</span>
-                  <span className="mt-1 flex items-center gap-2 text-[15px] text-soft">
-                    <span className={`rounded-md px-2 py-0.5 text-[13px] font-semibold ${KIND[c.kind].className}`}>{KIND[c.kind].label}</span>
-                    <span className="truncate">{c.source}{c.date && `, ${c.date}`}</span>
-                  </span>
-                  {c.differs && <span className="mt-1 block text-[15px] text-soft">Different: {c.differs}</span>}
-                </span>
-                <span className="font-display text-2xl font-bold">{money(c.price)}</span>
-                <ExternalLink className="size-4 shrink-0 text-soft" aria-label="Opens the source page" />
-              </a>
-            </li>
-          ))}
-        </ul>
+      {matching.length > 0 && <CompList comps={matching} />}
+      {lookalikes.length > 0 && (
+        <>
+          <h3 className="mt-6 font-display text-xl font-bold">Similar, but not this one</h3>
+          <p className="mt-1 text-soft">These don&apos;t count toward your price.</p>
+          <CompList comps={lookalikes} />
+        </>
       )}
       {dropped > 0 && (
         <p className="mt-2 text-[15px] text-soft">

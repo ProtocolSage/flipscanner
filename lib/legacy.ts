@@ -58,6 +58,8 @@ export function convertLegacyScan(raw: unknown): { record: ScanRecord; photos: P
       maker: str(ident.maker),
       year: str(ident.year),
       variant: str(ident.variant),
+      color: '',
+      material: '',
       look: '',
       confidence: num(ident.confidence),
       nextPhoto: null,

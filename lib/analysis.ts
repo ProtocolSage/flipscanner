@@ -40,12 +40,15 @@ export type ListingFormat = (typeof LISTING_FORMATS)[number];
 
 export const TITLE_MAX = 80;
 
+/** The facts a scan records about an item, which a priced item is compared on. */
+export const FACTS = ['maker', 'variant', 'year', 'color', 'material'] as const;
+
 const compSchema = z.object({
   title: z.string(),
   price: z.number(),
   kind: z.enum(['sold', 'asking', 'guide']),
-  /** One way the page's item can't be this item, with both sides named. */
-  conflict: z.object({ page: z.string(), item: z.string() }).nullable(),
+  /** The first thing that rules the page's item out, and what the page says about it. */
+  differs: z.object({ in: z.enum(['item', ...FACTS, 'quantity']), page: z.string() }).nullable(),
   source: z.string(),
   url: z.string().nullable(),
   date: z.string().nullable(),
@@ -57,6 +60,8 @@ export const analysisWireSchema = z.object({
     maker: z.string(),
     year: z.string(),
     variant: z.string(),
+    color: z.string(),
+    material: z.string(),
     look: z.string(),
     confidence: z.number(),
     nextPhoto: z.string().nullable(),

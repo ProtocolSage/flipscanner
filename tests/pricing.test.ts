@@ -21,8 +21,13 @@ describe('valueItem', () => {
     // A real search: a black sculpture asking $17-21 among gold ones asking $49-70.
     const gold = [48.95, 59, 70, 58].map((p) => ({ ...comp(p, 'asking'), differs: 'gold, not black' }));
     const v = valueItem([...gold, comp(20.99, 'asking'), comp(17, 'asking')], [], GUESS);
-    expect(v).toMatchObject({ basis: 'web-prices', count: 2, sameItem: true, prices: { fair: 19 } });
-    expect(valueItem(gold, [], GUESS)).toMatchObject({ count: 4, sameItem: false });
+    expect(v).toMatchObject({ basis: 'web-prices', count: 2, prices: { fair: 19 } });
+  });
+  it('keeps the guess when every price is for a lookalike', () => {
+    // A closer look at the same sculpture once moved it from $17 to $70 this way.
+    const lookalikes = [comp(70, 'asking'), comp(192, 'sold')].map((c) => ({ ...c, differs: 'gold, not black' }));
+    expect(valueItem(lookalikes, [], GUESS)).toMatchObject({ basis: 'estimate', count: 0, prices: { fair: 7 } });
+    expect(valueItem([...lookalikes, comp(20, 'asking')], [], GUESS)).toMatchObject({ basis: 'web-prices', count: 1, prices: { fair: 20 } });
   });
   it('ignores comps whose page was never opened', () => {
     const v = valueItem([comp(900, 'sold', false)], [], GUESS);
@@ -79,8 +84,6 @@ describe('judgeBuy', () => {
     const web = valueItem([comp(100, 'sold')], [], { low: 0, high: 0, reasoning: '' });
     expect(judgeBuy(1, web, 5, 'beanie', 40)).toMatchObject({ action: 'MAYBE', heldBack: 'unsure' });
     expect(judgeBuy(1, web, 5, 'beanie', 60)).toMatchObject({ action: 'BUY', heldBack: null });
-    const lookalike = valueItem([{ ...comp(100, 'sold'), differs: 'another color' }], [], GUESS);
-    expect(judgeBuy(1, lookalike, 5, 'beanie', 95)).toMatchObject({ action: 'MAYBE', heldBack: 'unsure' });
   });
   it('trusts sold prices the user matched by eye, even for an item it is unsure of', () => {
     const mine = valueItem([], [100], { low: 0, high: 0, reasoning: '' });

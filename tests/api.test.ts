@@ -255,7 +255,7 @@ describe('a scan', () => {
 describe('a price search', () => {
   const { identification, category, searchQuery } = makeAnalysis();
   const ITEM = { identification, category, searchQuery };
-  const comp = (url: string) => ({ title: 'x', price: 900, kind: 'sold' as const, conflict: null, source: 's', url, date: null });
+  const comp = (url: string) => ({ title: 'x', price: 900, kind: 'sold' as const, differs: null, source: 's', url, date: null });
   const prices = (body: unknown = ITEM) => call(body, { path: 'prices' });
 
   it('is not thrown off by narration, which once made a good answer unreadable', async () => {
@@ -297,8 +297,8 @@ describe('a price search', () => {
 
   it('checks a claimed difference against what the item is known to be', async () => {
     const url = 'https://worthpoint.com/item/1';
-    const claims = [{ page: 'pink', item: 'purple' }, { page: 'used', item: 'new' }, null];
-    fetchMock.mockResolvedValue(xaiStream([search({ type: 'open_page', url }), message({ comps: claims.map((conflict) => ({ ...comp(url), conflict })) })]));
+    const claims = [{ in: 'color', page: 'pink' }, { in: 'color', page: 'light purple' }, null];
+    fetchMock.mockResolvedValue(xaiStream([search({ type: 'open_page', url }), message({ comps: claims.map((differs) => ({ ...comp(url), differs })) })]));
     const { json } = await prices();
     const { comps } = json.result as { comps: { differs: string }[] };
     expect(comps.map((c) => c.differs)).toEqual(['pink, not purple', '', '']);
@@ -308,7 +308,7 @@ describe('a price search', () => {
     fetchMock.mockResolvedValue(xaiStream([message({ comps: [] })]));
     await prices({ ...ITEM, note: 'creased tag' });
     expect(sent(0)).toMatchObject({ model: 'grok-4.3', tools: [{ type: 'web_search' }], max_turns: 1 });
-    expect(JSON.stringify(sent(0).input)).toContain('purple plush, white rose');
+    expect(JSON.stringify(sent(0).input)).toContain('purple bear with a white rose');
     expect(JSON.stringify(sent(0).input)).toContain('creased tag');
     expect(JSON.stringify(sent(0).input)).not.toContain('input_image');
   });

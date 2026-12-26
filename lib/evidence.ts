@@ -1,25 +1,49 @@
-import type { WireComp } from './analysis';
+import type { FACTS, Identified, WireComp } from './analysis';
 
-export type Comp = Omit<WireComp, 'conflict'> & {
+type Item = Identified['identification'];
+
+export type Comp = Omit<WireComp, 'differs'> & {
   /** True when the comp's page is one the search tool reported opening or citing. */
   sourced: boolean;
-  /** How it differs from the item, such as "gold, not black". Empty for the item itself. */
+  /** Why it isn't this item, such as "gold, not black". Empty when it could be. */
   differs: string;
 };
 
 const words = (text: string): string[] => text.toLowerCase().match(/[a-z0-9]+/g) ?? [];
 
+/** The first and last year in "1972-1974", "c. 1989" or "1970s". */
+function yearRange(text: string): [number, number] | null {
+  const found = [...text.matchAll(/\b(1[5-9]\d\d|20\d\d)(s?)\b/g)].map((m) => ({ year: Number(m[1]), decade: !!m[2] }));
+  if (found.length === 0) return null;
+  return [Math.min(...found.map((f) => f.year)), Math.max(...found.map((f) => f.year + (f.decade ? 9 : 0)))];
+}
+
 /**
- * A model asked what differs will always find something ("used", "8 inches").
- * It only counts if it contradicts something the item is known to be, so the
- * item's side of the conflict has to appear in the item's own description.
+ * A model asked what differs will always find something. A difference only
+ * counts when it contradicts a fact known about the item, and when the page's
+ * own title doesn't agree with that fact after all.
  */
-export function differenceFrom(description: string, conflict: WireComp['conflict']): string {
-  if (!conflict) return '';
-  const known = new Set(words(description));
-  const [page, item] = [words(conflict.page), words(conflict.item)];
-  const real = page.length > 0 && item.some((w) => known.has(w)) && page.join(' ') !== item.join(' ');
-  return real ? `${conflict.page.trim()}, not ${conflict.item.trim()}` : '';
+export function differenceFrom(item: Item, { title, differs }: Pick<WireComp, 'title' | 'differs'>): string {
+  const page = differs?.page.trim();
+  if (!differs || !page) return '';
+  if (differs.in === 'item' || differs.in === 'quantity') return page;
+
+  const known = item[differs.in].trim();
+  // A page that names a maker when the item shows none is priced for that maker.
+  if (!known) return differs.in === 'maker' ? page : '';
+
+  return agrees(differs.in, known, page, title) ? '' : `${page}, not ${known}`;
+}
+
+function agrees(fact: (typeof FACTS)[number], known: string, page: string, title: string): boolean {
+  if (fact === 'year') {
+    const [ours, theirs] = [yearRange(known), yearRange(page)];
+    return !ours || !theirs || (theirs[0] <= ours[1] && ours[0] <= theirs[1]);
+  }
+  const seen = new Set([...words(title), ...words(page)]);
+  const has = (word: string) => seen.has(word);
+  // "Dark gray" and "gray" agree. "1st edition" and "2nd edition" don't.
+  return fact === 'color' || fact === 'material' ? words(known).some(has) : words(known).every(has);
 }
 
 /** Host + path, so tracking params, hashes and www. don't break a match. */
@@ -44,9 +68,9 @@ export const safeUrl = (url: string | null | undefined): string | null =>
  * A model can write a believable price next to a believable link. A comp only
  * counts toward a price if its page is in the list of pages the search returned.
  */
-export function checkComps(comps: WireComp[], sources: string[], description: string): Comp[] {
+export function checkComps(comps: WireComp[], sources: string[], item: Item): Comp[] {
   const seen = new Set(sources.map(urlKey).filter((k): k is string => k !== null));
-  return comps.map(({ conflict, ...c }) => {
+  return comps.map((c) => {
     const key = urlKey(c.url);
     // A bare domain proves nothing about one item's price.
     const specific = key !== null && key.includes('/');
@@ -54,7 +78,7 @@ export function checkComps(comps: WireComp[], sources: string[], description: st
       ...c,
       url: safeUrl(c.url),
       sourced: specific && seen.has(key),
-      differs: differenceFrom(description, conflict),
+      differs: differenceFrom(item, c),
     };
   });
 }

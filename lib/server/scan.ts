@@ -11,7 +11,7 @@ import { checkComps } from '../evidence';
 import { completedFields } from '../partial-json';
 import type { AnalyzeRequest, PriceNews, PriceRequest, PriceResult, ScanNews, ScanResult } from '../types';
 import { serverConfig } from './config';
-import { PRICES_PROMPT, SCAN_PROMPT, buildPricesPrompt, buildScanPrompt, describeItem } from './prompt';
+import { PRICES_PROMPT, SCAN_PROMPT, buildPricesPrompt, buildScanPrompt } from './prompt';
 import { askGrok, type SearchAction } from './xai';
 
 const QUICK_TIMEOUT_MS = 45_000;
@@ -46,6 +46,7 @@ export async function scanItem(
       { type: 'input_text', text: buildScanPrompt(req) },
     ],
     schema: analysisWireSchema,
+    effort: 'low',
     timeoutMs: closer ? CLOSER_TIMEOUT_MS : QUICK_TIMEOUT_MS,
     signal,
     onStart: () => send({ type: 'looking' }),
@@ -84,6 +85,7 @@ export async function findPrices(
     system: PRICES_PROMPT,
     content: [{ type: 'input_text', text: buildPricesPrompt(req) }],
     schema: compsWireSchema,
+    effort: 'low',
     timeoutMs: PRICES_TIMEOUT_MS,
     signal,
     searchTurns: SEARCH_TURNS,
@@ -92,5 +94,5 @@ export async function findPrices(
       if (news) send(news);
     },
   });
-  return { comps: checkComps(normalizeComps(value.comps), sources, describeItem(req)), costUsd };
+  return { comps: checkComps(normalizeComps(value.comps), sources, req.identification), costUsd };
 }

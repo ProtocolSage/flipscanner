@@ -136,6 +136,8 @@ interface Question<T> {
   system: string;
   content: unknown[];
   schema: z.ZodType<T>;
+  /** How long the model thinks before it answers. */
+  effort: 'none' | 'low';
   timeoutMs: number;
   signal: AbortSignal;
   /** Turns web search on and caps its rounds, and with them the time and cost. */
@@ -175,9 +177,7 @@ export async function askGrok<T>(q: Question<T>): Promise<Answer<T>> {
         model: q.model,
         stream: true,
         store: false,
-        // Left out, grok-4.7 thinks at its highest setting. Measured on a real scan,
-        // medium took 49 seconds and found little that low hadn't in 20.
-        reasoning: { effort: 'low' },
+        reasoning: { effort: q.effort },
         input: [
           { role: 'system', content: q.system },
           { role: 'user', content: q.content },
