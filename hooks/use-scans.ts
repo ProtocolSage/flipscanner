@@ -2,12 +2,13 @@
 
 import { useEffect, useSyncExternalStore } from 'react';
 import { requestPrices, requestScan } from '@/lib/api-client';
-import { encodeForUpload } from '@/lib/images';
+import { encodeForUpload, makeThumb } from '@/lib/images';
 import { EMPTY_SNAPSHOT, ScanStore, type Snapshot } from '@/lib/scan-store';
 import { storage } from '@/lib/storage';
 
 export const scanStore = new ScanStore({
   storage,
+  thumbnail: makeThumb,
   encode: encodeForUpload,
   scan: requestScan,
   findPrices: requestPrices,

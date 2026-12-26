@@ -9,7 +9,7 @@ function positiveInt(value: string | undefined, fallback: number): number {
 export function serverConfig() {
   return {
     apiKey: process.env.XAI_API_KEY ?? '',
-    /** Does every first pass and price search. Two to three times faster than the careful one. */
+    /** Does every first pass and price search, without thinking first. Has to be a model that can. */
     quickModel: process.env.XAI_QUICK_MODEL || 'grok-4.3',
     /** Takes a closer look when the quick one isn't sure. */
     carefulModel: process.env.XAI_CAREFUL_MODEL || 'grok-4.7',

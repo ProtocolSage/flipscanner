@@ -14,14 +14,17 @@ import { serverConfig } from './config';
 import { PRICES_PROMPT, SCAN_PROMPT, buildPricesPrompt, buildScanPrompt } from './prompt';
 import { askGrok, type SearchAction } from './xai';
 
+// Measured on a sculpture, a game console, a camera and a record. Without
+// thinking, grok-4.3 named each in 2 to 4 seconds instead of 12 to 16 and priced
+// it in 7 to 9 instead of 11 to 18, and its answers were as good. One round of
+// parallel searches finds the item itself; more took 40 to 57 seconds.
+const QUICK_EFFORT = 'none';
+const CLOSER_EFFORT = 'low';
+const SEARCH_TURNS = 1;
+
 const QUICK_TIMEOUT_MS = 45_000;
 const CLOSER_TIMEOUT_MS = 75_000;
-const PRICES_TIMEOUT_MS = 60_000;
-/**
- * Rounds of searching. One round of parallel searches already finds the item
- * itself. Measured, more rounds took 40 to 57 seconds instead of 12.
- */
-const SEARCH_TURNS = 1;
+const PRICES_TIMEOUT_MS = 45_000;
 
 /** Looks at the photos: names the item, then writes the listing. */
 export async function scanItem(
@@ -46,7 +49,7 @@ export async function scanItem(
       { type: 'input_text', text: buildScanPrompt(req) },
     ],
     schema: analysisWireSchema,
-    effort: 'low',
+    effort: closer ? CLOSER_EFFORT : QUICK_EFFORT,
     timeoutMs: closer ? CLOSER_TIMEOUT_MS : QUICK_TIMEOUT_MS,
     signal,
     onStart: () => send({ type: 'looking' }),
@@ -85,7 +88,7 @@ export async function findPrices(
     system: PRICES_PROMPT,
     content: [{ type: 'input_text', text: buildPricesPrompt(req) }],
     schema: compsWireSchema,
-    effort: 'low',
+    effort: QUICK_EFFORT,
     timeoutMs: PRICES_TIMEOUT_MS,
     signal,
     searchTurns: SEARCH_TURNS,

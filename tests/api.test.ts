@@ -181,11 +181,11 @@ describe('bad input', () => {
 });
 
 describe('a scan', () => {
-  it('asks the quick model for the schema, thinks briefly, and does not store photos at xAI', async () => {
+  it('asks the quick model for the schema without thinking first, and does not store photos at xAI', async () => {
     fetchMock.mockResolvedValue(xaiStream([message(makeAnalysis())]));
     const { json } = await call({ images: [IMAGE, IMAGE], note: 'plays clean' });
     const body = sent(0);
-    expect(body).toMatchObject({ model: 'grok-4.3', stream: true, store: false, reasoning: { effort: 'low' } });
+    expect(body).toMatchObject({ model: 'grok-4.3', stream: true, store: false, reasoning: { effort: 'none' } });
     expect(body.tools).toBeUndefined();
     expect(body.text.format).toMatchObject({ type: 'json_schema', strict: true });
     expect(body.text.format.schema.additionalProperties).toBe(false);
@@ -307,7 +307,7 @@ describe('a price search', () => {
   it('sends words, not photos, and caps the rounds of searching', async () => {
     fetchMock.mockResolvedValue(xaiStream([message({ comps: [] })]));
     await prices({ ...ITEM, note: 'creased tag' });
-    expect(sent(0)).toMatchObject({ model: 'grok-4.3', tools: [{ type: 'web_search' }], max_turns: 1 });
+    expect(sent(0)).toMatchObject({ model: 'grok-4.3', reasoning: { effort: 'none' }, tools: [{ type: 'web_search' }], max_turns: 1 });
     expect(JSON.stringify(sent(0).input)).toContain('purple bear with a white rose');
     expect(JSON.stringify(sent(0).input)).toContain('creased tag');
     expect(JSON.stringify(sent(0).input)).not.toContain('input_image');

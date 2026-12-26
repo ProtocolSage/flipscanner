@@ -9,6 +9,7 @@ import { makeAnalysis, makePrices, makeResult, makeScan } from './fixtures';
 
 const REQUEST: ScanRequest = { askingPrice: null, categoryHint: null, conditionHint: null, note: '' };
 const photo = () => new Blob(['x'], { type: 'image/jpeg' });
+const SMALL = new Blob(['small'], { type: 'image/jpeg' });
 const tick = () => new Promise((r) => setTimeout(r, 5));
 
 function memoryStorage(initial: ScanRecord[] = []) {
@@ -30,11 +31,12 @@ function memoryStorage(initial: ScanRecord[] = []) {
 interface Call<R> { resolve: (r: R) => void; reject: (e: Error) => void; signal: AbortSignal }
 const NAMED = (({ identification, category, searchQuery }) => ({ identification, category, searchQuery }))(makeAnalysis());
 
-function setup(initial: ScanRecord[] = [], storage = memoryStorage(initial)) {
+function setup(initial: ScanRecord[] = [], storage = memoryStorage(initial), thumbnail = async (_photo: Blob) => SMALL) {
   const calls: (Call<ScanResult> & { body: AnalyzeRequest; news: (n: ScanNews) => void })[] = [];
   const priceCalls: (Call<PriceResult> & { body: PriceRequest })[] = [];
   const store = new ScanStore({
     storage: storage.storage,
+    thumbnail,
     encode: async (p) => p.map(() => ({ data: 'x', mediaType: 'image/jpeg' })),
     scan: (body, news, signal) => new Promise((resolve, reject) => calls.push({ resolve, reject, signal, body, news })),
     findPrices: (body, _news, signal) => new Promise((resolve, reject) => priceCalls.push({ resolve, reject, signal, body })),
@@ -52,7 +54,7 @@ describe('ScanStore', () => {
   it('runs two at a time, oldest first, and starts the next when one ends', async () => {
     const { store, calls, statusOf } = setup();
     const ids = [];
-    for (let i = 0; i < 4; i++) ids.push(await store.add([photo()], null, REQUEST));
+    for (let i = 0; i < 4; i++) ids.push(await store.add([photo()], REQUEST));
     await tick();
     expect(calls).toHaveLength(2);
     expect(ids.map(statusOf)).toEqual(['scanning', 'scanning', 'queued', 'queued']);
@@ -61,9 +63,27 @@ describe('ScanStore', () => {
     expect(ids.map(statusOf)).toEqual(['ready', 'scanning', 'scanning', 'queued']);
   });
 
+  it('starts scanning before the small picture is ready, and survives one that fails', async () => {
+    let finish = (_: Blob) => {};
+    const slow = setup([], undefined, () => new Promise<Blob>((resolve) => (finish = resolve)));
+    const source = photo();
+    void slow.store.add([source], REQUEST);
+    await tick();
+    const thumb = () => slow.store.getSnapshot().scans[0].thumb;
+    expect(slow.calls).toHaveLength(1);
+    expect(thumb()).toBe(source);
+    finish(SMALL);
+    await tick();
+    expect(thumb()).toBe(SMALL);
+
+    const broken = setup([], undefined, () => Promise.reject(new Error('no canvas')));
+    const id = await broken.store.add([source], REQUEST);
+    expect(broken.find(id)?.thumb).toBe(source);
+  });
+
   it('looks for prices as soon as the item has a name, without waiting for the listing', async () => {
     const { store, calls, priceCalls, find } = setup();
-    const id = await store.add([photo()], null, { ...REQUEST, note: 'creased tag' });
+    const id = await store.add([photo()], { ...REQUEST, note: 'creased tag' });
     await tick();
     expect(priceCalls).toHaveLength(0);
     calls[0].news({ type: 'identified', item: NAMED });
@@ -76,7 +96,7 @@ describe('ScanStore', () => {
 
   it.each([['before', true], ['after', false]])('uses prices that arrive %s the listing', async (_when, pricesFirst) => {
     const { store, calls, priceCalls, priceOf } = setup();
-    const id = await store.add([photo()], null, REQUEST);
+    const id = await store.add([photo()], REQUEST);
     await tick();
     calls[0].news({ type: 'identified', item: NAMED });
     const steps = [() => priceCalls[0].resolve(makePrices(20, 22, 24)), () => calls[0].resolve(makeResult())];
@@ -89,7 +109,7 @@ describe('ScanStore', () => {
 
   it("leaves the user's own price alone when prices arrive", async () => {
     const { store, calls, priceCalls, priceOf } = setup();
-    const id = await store.add([photo()], null, REQUEST);
+    const id = await store.add([photo()], REQUEST);
     await tick();
     calls[0].resolve(makeResult());
     await tick();
@@ -102,7 +122,7 @@ describe('ScanStore', () => {
 
   it('keeps the item when the price search fails, and can search again', async () => {
     const { store, calls, priceCalls, find, statusOf } = setup();
-    const id = await store.add([photo()], null, REQUEST);
+    const id = await store.add([photo()], REQUEST);
     await tick();
     calls[0].resolve(makeResult());
     await tick();
@@ -138,7 +158,7 @@ describe('ScanStore', () => {
 
   it('stops the price search when the scan itself fails', async () => {
     const { store, calls, priceCalls, find } = setup();
-    const id = await store.add([photo()], null, REQUEST);
+    const id = await store.add([photo()], REQUEST);
     await tick();
     calls[0].news({ type: 'identified', item: NAMED });
     calls[0].reject(new Error('Cut off'));
@@ -151,7 +171,7 @@ describe('ScanStore', () => {
 
   it('holds scans in line when the session ends, then runs them once unlocked', async () => {
     const { store, calls, statusOf } = setup();
-    const ids = [await store.add([photo()], null, REQUEST), await store.add([photo()], null, REQUEST), await store.add([photo()], null, REQUEST)];
+    const ids = [await store.add([photo()], REQUEST), await store.add([photo()], REQUEST), await store.add([photo()], REQUEST)];
     await tick();
     for (const c of calls) c.reject(new ApiFailure('locked', 'Enter the access code to scan.'));
     await tick();
@@ -168,7 +188,7 @@ describe('ScanStore', () => {
 
   it('keeps going after a failure and can retry it', async () => {
     const { store, calls, statusOf } = setup();
-    const id = await store.add([photo()], null, REQUEST);
+    const id = await store.add([photo()], REQUEST);
     await tick();
     calls[0].reject(new Error('No signal'));
     await tick();
@@ -182,7 +202,7 @@ describe('ScanStore', () => {
 
   it('cancels a running scan and ignores its late answer', async () => {
     const { store, calls, priceCalls, items } = setup();
-    const id = await store.add([photo()], null, REQUEST);
+    const id = await store.add([photo()], REQUEST);
     await tick();
     calls[0].news({ type: 'identified', item: NAMED });
     await store.remove(id);
@@ -232,7 +252,7 @@ describe('ScanStore', () => {
     const broken = { storage: { loadAll: refuse, save: refuse, loadPhotos: refuse, savePhotos: refuse, remove: refuse }, items: new Map() };
     const { store, calls, statusOf } = setup([], broken);
     await store.load();
-    const id = await store.add([photo()], null, REQUEST);
+    const id = await store.add([photo()], REQUEST);
     await tick();
     calls[0].resolve(makeResult());
     await tick();

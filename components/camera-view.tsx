@@ -5,7 +5,7 @@ import { useRef, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { useCamera } from '@/hooks/use-camera';
 import { scanStore } from '@/hooks/use-scans';
-import { makeThumb, preparePhoto } from '@/lib/images';
+import { preparePhoto } from '@/lib/images';
 import { parsePrice } from '@/lib/pricing';
 import type { Snapshot } from '@/lib/scan-store';
 import { isWorking } from '@/lib/types';
@@ -97,8 +97,7 @@ export function CameraView({ scans, progress, loaded, shot, setShot }: Pick<
     // work through a pile of one kind.
     setShot({ ...EMPTY_SHOT, buying: shot.buying });
     void navigator.storage?.persist?.();
-    const thumb = await makeThumb(photos[0]).catch(() => null);
-    await scanStore.add(photos, thumb, {
+    await scanStore.add(photos, {
       askingPrice: shot.buying ? price : null,
       categoryHint: shot.details.category || null,
       conditionHint: shot.details.condition || null,

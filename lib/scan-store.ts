@@ -21,6 +21,7 @@ const MAX_PARALLEL = 2;
 
 interface Deps {
   storage: ScanStorage;
+  thumbnail: (photo: Blob) => Promise<Blob>;
   encode: (photos: Blob[]) => Promise<AnalyzeRequest['images']>;
   scan: (body: AnalyzeRequest, onNews: (news: ScanNews) => void, signal: AbortSignal) => Promise<ScanResult>;
   findPrices: (
@@ -119,11 +120,11 @@ export class ScanStore {
     return this.loading;
   }
 
-  async add(photos: Blob[], thumb: Blob | null, request: ScanRequest): Promise<string> {
+  async add(photos: Blob[], request: ScanRequest): Promise<string> {
     const record: ScanRecord = {
       id: crypto.randomUUID(),
       createdAt: Date.now(),
-      thumb,
+      thumb: photos[0] ?? null, // Stands in until its small copy is made.
       request,
       soldPrices: [],
       listed: false,
@@ -131,8 +132,10 @@ export class ScanStore {
     };
     this.pendingPhotos.set(record.id, photos);
     this.set({ scans: [record, ...this.snapshot.scans] });
-    // Start right away. Saving a few megabytes shouldn't hold up the scan.
+    // Start right away. Shrinking and saving photos shouldn't hold up the scan.
     this.pump();
+    const thumb = await this.deps.thumbnail(photos[0]).catch(() => null);
+    if (thumb) this.patch(record.id, (s) => ({ ...s, thumb }));
     await this.write(async () => {
       await this.deps.storage.savePhotos({ id: record.id, originals: photos, edited: [] });
       const latest = this.find(record.id);

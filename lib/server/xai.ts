@@ -136,7 +136,7 @@ interface Question<T> {
   system: string;
   content: unknown[];
   schema: z.ZodType<T>;
-  /** How long the model thinks before it answers. */
+  /** How long the model thinks before it answers. Only some models can skip it. */
   effort: 'none' | 'low';
   timeoutMs: number;
   signal: AbortSignal;

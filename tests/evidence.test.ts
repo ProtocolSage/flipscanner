@@ -43,6 +43,14 @@ describe('differenceFrom', () => {
     expect(differs({ in: 'material', page: 'marble' }, title)).toBe('');
     expect(differs({ in: 'color', page: 'matte black' })).toBe('');
   });
+  it('knows cast iron is metal and grey is gray', () => {
+    expect(differs({ in: 'material', page: 'cast iron' }, 'Cast Iron Peace Sign Hand Sculpture')).toBe('');
+    const iron = { ...ITEM, color: 'gray', material: 'iron' };
+    expect(differs({ in: 'material', page: 'metal' }, 't', iron)).toBe('');
+    expect(differs({ in: 'color', page: 'grey' }, 't', iron)).toBe('');
+    expect(differs({ in: 'material', page: 'brass' }, 't', iron)).toBe('brass, not iron');
+    expect(differs({ in: 'material', page: 'resin' }, 'Peace Sign Hand Table Sculpture')).toBe('resin, not metal');
+  });
   it('ignores facts that are not known, except a maker the item does not show', () => {
     expect(differs({ in: 'variant', page: '8 inch' })).toBe('');
     expect(differs({ in: 'year', page: '1970' })).toBe('');

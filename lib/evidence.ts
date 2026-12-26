@@ -11,6 +11,29 @@ export type Comp = Omit<WireComp, 'differs'> & {
 
 const words = (text: string): string[] => text.toLowerCase().match(/[a-z0-9]+/g) ?? [];
 
+/** Plain words for materials and colors, and the narrower ones each covers. */
+const COVERS: Record<string, string> = {
+  metal: 'iron steel brass bronze copper aluminum aluminium pewter tin zinc silver gold alloy',
+  ceramic: 'porcelain stoneware earthenware pottery china clay',
+  plastic: 'vinyl acrylic resin pvc bakelite lucite',
+  wood: 'oak pine walnut teak maple mahogany cedar bamboo',
+  fabric: 'cotton wool polyester denim plush felt silk linen canvas',
+  glass: 'crystal',
+  gray: 'grey charcoal silver',
+  white: 'ivory cream',
+  brown: 'tan beige bronze',
+  blue: 'navy teal cobalt',
+  red: 'burgundy maroon crimson',
+};
+const withBroader = (list: string[]): Set<string> =>
+  new Set([...list, ...Object.keys(COVERS).filter((plain) => words(COVERS[plain]).some((w) => list.includes(w)))]);
+
+/** Whether one names the other, exactly or more broadly: "iron" and "metal" do, "iron" and "brass" don't. */
+function sameStuff(a: string[], b: string[]): boolean {
+  const [broadA, broadB] = [withBroader(a), withBroader(b)];
+  return a.some((w) => broadB.has(w)) || b.some((w) => broadA.has(w));
+}
+
 /** The first and last year in "1972-1974", "c. 1989" or "1970s". */
 function yearRange(text: string): [number, number] | null {
   const found = [...text.matchAll(/\b(1[5-9]\d\d|20\d\d)(s?)\b/g)].map((m) => ({ year: Number(m[1]), decade: !!m[2] }));
@@ -40,10 +63,10 @@ function agrees(fact: (typeof FACTS)[number], known: string, page: string, title
     const [ours, theirs] = [yearRange(known), yearRange(page)];
     return !ours || !theirs || (theirs[0] <= ours[1] && ours[0] <= theirs[1]);
   }
-  const seen = new Set([...words(title), ...words(page)]);
-  const has = (word: string) => seen.has(word);
-  // "Dark gray" and "gray" agree. "1st edition" and "2nd edition" don't.
-  return fact === 'color' || fact === 'material' ? words(known).some(has) : words(known).every(has);
+  const seen = [...words(title), ...words(page)];
+  if (fact === 'color' || fact === 'material') return sameStuff(words(known), seen);
+  // Every word has to match, or "1st edition" would agree with "2nd edition".
+  return words(known).every((w) => seen.includes(w));
 }
 
 /** Host + path, so tracking params, hashes and www. don't break a match. */
