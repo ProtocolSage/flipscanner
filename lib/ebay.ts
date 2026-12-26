@@ -2,7 +2,9 @@ import type { ListingFormat } from './analysis';
 import { money, profitFor, valueItem } from './pricing';
 import type { ReadyScan } from './types';
 
-export const EBAY_SELL_URL = 'https://www.ebay.com/sl/sell';
+/** Opens eBay's listing form with the title filled in and categories suggested from it. */
+export const sellUrl = (title: string): string =>
+  `https://www.ebay.com/sl/prelist/identify?${new URLSearchParams({ title })}`;
 
 /** eBay shows sold listings only to signed-in visitors, so this opens in the user's browser. */
 export function soldSearchUrl(query: string): string {
@@ -17,8 +19,8 @@ export const FORMAT_LABEL: Record<ListingFormat, string> = {
 };
 
 export function valuationOf(scan: ReadyScan) {
-  const { analysis } = scan.state.result;
-  return valueItem(analysis.comps, scan.soldPrices, analysis.estimate);
+  const comps = scan.prices?.status === 'done' ? scan.prices.result.comps : [];
+  return valueItem(comps, scan.soldPrices, scan.state.result.analysis.estimate);
 }
 
 export function listingText(scan: ReadyScan): string {

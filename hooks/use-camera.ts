@@ -5,6 +5,21 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 export type CameraStatus = 'starting' | 'live' | 'denied' | 'unavailable';
 
 const MAX_EDGE = 1600;
+/** Out of 255. Below this, even the brightest tenth of the picture is too dim to show detail. */
+const DIM = 70;
+
+function brightestTenth(video: HTMLVideoElement, canvas: HTMLCanvasElement): number {
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return 255;
+  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+  const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const luma: number[] = [];
+  for (let i = 0; i < data.length; i += 4) {
+    luma.push(0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]);
+  }
+  luma.sort((a, b) => b - a);
+  return luma[Math.floor(luma.length / 10)];
+}
 
 type TorchCapabilities = MediaTrackCapabilities & { torch?: boolean };
 type TorchConstraint = MediaTrackConstraintSet & { torch: boolean };
@@ -16,6 +31,7 @@ export function useCamera() {
   const [status, setStatus] = useState<CameraStatus>('starting');
   /** null when this phone's browser can't control the light. */
   const [torch, setTorch] = useState<boolean | null>(null);
+  const [dark, setDark] = useState(false);
 
   useEffect(() => {
     let run = 0;
@@ -60,6 +76,18 @@ export function useCamera() {
     };
   }, []);
 
+  useEffect(() => {
+    if (status !== 'live') return;
+    const canvas = document.createElement('canvas');
+    canvas.width = 32;
+    canvas.height = 24;
+    const timer = setInterval(() => {
+      const video = videoRef.current;
+      if (video?.videoWidth) setDark(brightestTenth(video, canvas) < DIM);
+    }, 700);
+    return () => clearInterval(timer);
+  }, [status]);
+
   const toggleTorch = useCallback(async () => {
     const next = !torch;
     try {
@@ -103,5 +131,5 @@ export function useCamera() {
     );
   }, []);
 
-  return { videoRef, status, torch, toggleTorch, capture };
+  return { videoRef, status, dark, torch, toggleTorch, capture };
 }

@@ -30,8 +30,11 @@ export interface Verdict {
   /** The most to pay and still clear the target margin. */
   maxBuy: number;
   expectedProfit: number;
-  /** True when the numbers said BUY but the evidence is too thin to say it. */
-  heldBack: boolean;
+  /**
+   * Why a BUY was held back to MAYBE: no real sale backs the price, or the sales
+   * were found online for an item that may not be this one.
+   */
+  heldBack: 'unproven' | 'unsure' | null;
 }
 
 /** eBay US final value fees without a Store, checked December 2026. */
@@ -143,8 +146,13 @@ export function judgeBuy(
   if (sale > 0 && askingPrice <= maxBuy) action = 'BUY';
   else if (sale > 0 && expectedProfit >= sale * MIN_MARGIN) action = 'MAYBE';
 
-  const provenSales = valuation.basis === 'your-sales' || valuation.basis === 'web-sales';
-  const heldBack = action === 'BUY' && (!provenSales || confidence < MIN_CONFIDENCE);
+  let heldBack: Verdict['heldBack'] = null;
+  if (action === 'BUY') {
+    // Prices the user typed in come from listings they matched by eye, so they
+    // count even when the model isn't sure what the item is.
+    if (valuation.basis === 'web-sales') heldBack = confidence < MIN_CONFIDENCE ? 'unsure' : null;
+    else if (valuation.basis !== 'your-sales') heldBack = 'unproven';
+  }
   return { action: heldBack ? 'MAYBE' : action, maxBuy, expectedProfit, heldBack };
 }
 

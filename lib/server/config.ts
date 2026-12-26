@@ -1,7 +1,7 @@
 import 'server-only';
 
 const EFFORTS = ['low', 'medium', 'high'] as const;
-type Effort = (typeof EFFORTS)[number];
+export type Effort = (typeof EFFORTS)[number];
 
 const isEffort = (v: string | undefined): v is Effort => EFFORTS.includes(v as Effort);
 
@@ -17,7 +17,7 @@ export function serverConfig() {
     apiKey: process.env.XAI_API_KEY ?? '',
     model: process.env.XAI_MODEL || 'grok-4.7',
     imageModel: process.env.XAI_IMAGE_MODEL || 'grok-imagine-image-2.0',
-    effort: isEffort(effort) ? effort : ('medium' as const),
+    effort: isEffort(effort) ? effort : ('low' as const),
     accessCode: (process.env.ACCESS_CODE ?? '').trim(),
     scansPerDay: positiveInt(process.env.SCANS_PER_DAY, 200),
     editsPerDay: positiveInt(process.env.PHOTO_EDITS_PER_DAY, 40),

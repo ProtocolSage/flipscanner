@@ -18,10 +18,27 @@ export const analyzeRequestSchema = z.object({
   note: z.string().max(300).optional(),
 });
 
+const shortText = z.string().max(300);
+
+export const priceRequestSchema = z.object({
+  identification: z.object({
+    name: shortText.min(1),
+    maker: shortText,
+    year: shortText,
+    variant: shortText,
+    confidence: z.number(),
+    nextPhoto: shortText.nullable(),
+  }),
+  category: z.enum(CATEGORY_IDS),
+  searchQuery: shortText.min(1),
+  conditionHint: z.string().max(40).optional(),
+  note: shortText.optional(),
+});
+
+/** The first photo is the one to edit. The rest only show what the item really looks like. */
 export const editRequestSchema = z.object({
-  image: imageSchema,
+  images: z.array(imageSchema).min(1).max(4),
   itemName: z.string().max(200),
-  background: z.string().max(200).optional(),
 });
 
 export const sessionRequestSchema = z.object({ code: z.string().min(1).max(200) });

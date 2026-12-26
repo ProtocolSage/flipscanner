@@ -4,12 +4,13 @@ import { Camera, ExternalLink } from 'lucide-react';
 import { useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { scanStore } from '@/hooks/use-scans';
-import { EBAY_SELL_URL, listingText, soldSearchUrl, valuationOf } from '@/lib/ebay';
+import { listingText, sellUrl, soldSearchUrl, valuationOf } from '@/lib/ebay';
+import type { Progress } from '@/lib/scan-store';
 import { isReady, type ReadyScan, type ScanRecord } from '@/lib/types';
 import { AboutPanel } from './about-panel';
-import { ItemCard } from './item-card';
 import { ListingPanel } from './listing-panel';
 import { PricePanel } from './price-panel';
+import { ScanningItem } from './scanning-item';
 import { Button, linkButton } from './ui';
 import { VerdictHero } from './verdict-hero';
 
@@ -20,40 +21,35 @@ const TABS = [
 ] as const;
 type Tab = (typeof TABS)[number]['id'];
 
-export function ItemView({ scan }: { scan: ScanRecord }) {
-  if (isReady(scan)) return <ReadyItem scan={scan} />;
-  return (
-    <main className="mx-auto max-w-xs px-4 pt-[max(1.25rem,env(safe-area-inset-top))]">
-      <a href="#/items" className={`${linkButton('raised')} mb-5`}>Items</a>
-      <ul><ItemCard scan={scan} /></ul>
-    </main>
+interface Props {
+  scan: ScanRecord;
+  progress: Progress | undefined;
+}
+
+export function ItemView({ scan, progress }: Props) {
+  return isReady(scan) ? (
+    <ReadyItem scan={scan} progress={progress} />
+  ) : (
+    <ScanningItem scan={scan} progress={progress} />
   );
 }
 
-function ReadyItem({ scan }: { scan: ReadyScan }) {
+function ReadyItem({ scan, progress }: Props & { scan: ReadyScan }) {
   const [tab, setTab] = useState<Tab>('price');
   const { result, draft } = scan.state;
   const { analysis } = result;
   const { identification: id } = analysis;
   const [query, setQuery] = useState(analysis.searchQuery);
-  const [copyFailed, setCopyFailed] = useState(false);
-  const valuation = valuationOf(scan);
+  const [copy, setCopy] = useState<'idle' | 'copied' | 'blocked'>('idle');
   const facts = [id.maker, id.year, id.variant].filter(Boolean).join(', ');
 
-  const setSoldPrices = (soldPrices: number[]) => {
-    const before = valuation.prices.fair;
-    const after = valuationOf({ ...scan, soldPrices }).prices.fair;
-    scanStore.update(scan.id, { soldPrices });
-    // Follow the new evidence unless the user has already set their own price.
-    if (draft.price === before) scanStore.updateDraft(scan.id, { price: after });
-  };
-
   const copyAndOpen = () => {
-    // Open first: Safari blocks a new tab that isn't opened directly by the tap.
-    window.open(EBAY_SELL_URL, '_blank', 'noopener');
-    navigator.clipboard.writeText(listingText(scan)).then(
-      () => setCopyFailed(false),
-      () => setCopyFailed(true)
+    // Both have to start inside the tap. Safari blocks a copy or a new tab that comes later.
+    const copying = navigator.clipboard.writeText(listingText(scan));
+    window.open(sellUrl(draft.title), '_blank', 'noopener');
+    copying.then(
+      () => setCopy('copied'),
+      () => setCopy('blocked')
     );
   };
 
@@ -68,7 +64,7 @@ function ReadyItem({ scan }: { scan: ReadyScan }) {
 
   return (
     <>
-      <VerdictHero scan={scan} />
+      <VerdictHero scan={scan} progress={progress} />
       <main className="relative -mt-8 rounded-t-[32px] bg-ground">
         <div className="mx-auto max-w-lg px-5 pb-40 pt-7">
           <h1 className="font-display text-3xl font-bold leading-tight">{id.name}</h1>
@@ -85,32 +81,36 @@ function ReadyItem({ scan }: { scan: ReadyScan }) {
             </div>
           )}
 
-          <div role="tablist" aria-label="About this item" onKeyDown={onTabKey} className="sticky top-[max(0.5rem,env(safe-area-inset-top))] z-10 mb-8 mt-6 grid grid-cols-3 rounded-full bg-raised p-1">
-            {TABS.map((t) => (
-              <button
-                key={t.id}
-                id={`tab-${t.id}`}
-                type="button"
-                role="tab"
-                aria-selected={tab === t.id}
-                aria-controls="panel"
-                tabIndex={tab === t.id ? 0 : -1}
-                onClick={() => setTab(t.id)}
-                className="min-h-12 rounded-full font-semibold text-soft aria-selected:bg-text aria-selected:text-ground"
-              >
-                {t.label}
-              </button>
-            ))}
+          {/* Opaque to the edges, so the page doesn't show above or around the tabs. */}
+          <div className="sticky top-0 z-10 -mx-5 mb-5 mt-4 bg-ground px-5 pb-3 pt-[max(0.5rem,env(safe-area-inset-top))]">
+            <div role="tablist" aria-label="About this item" onKeyDown={onTabKey} className="grid grid-cols-3 rounded-full bg-raised p-1">
+              {TABS.map((t) => (
+                <button
+                  key={t.id}
+                  id={`tab-${t.id}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === t.id}
+                  aria-controls="panel"
+                  tabIndex={tab === t.id ? 0 : -1}
+                  onClick={() => setTab(t.id)}
+                  className="min-h-12 rounded-full font-semibold text-soft aria-selected:bg-text aria-selected:text-ground"
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div id="panel" role="tabpanel" aria-labelledby={`tab-${tab}`}>
             {tab === 'price' && (
               <PricePanel
                 scan={scan}
-                valuation={valuation}
+                progress={progress}
+                valuation={valuationOf(scan)}
                 query={query}
                 onQueryChange={setQuery}
-                onSoldPrices={setSoldPrices}
+                onSoldPrices={(soldPrices) => scanStore.setSoldPrices(scan.id, soldPrices)}
                 onPrice={(price) => scanStore.updateDraft(scan.id, { price })}
                 onCost={(askingPrice) => scanStore.update(scan.id, { request: { ...scan.request, askingPrice } })}
               />
@@ -123,28 +123,43 @@ function ReadyItem({ scan }: { scan: ReadyScan }) {
 
       {/* One main action, chosen by the tab, always under the thumb. */}
       <div className="pointer-events-none fixed inset-x-0 bottom-0 z-10 bg-gradient-to-t from-ground from-60% to-transparent px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-8">
-        {copyFailed && <p role="alert" className="mx-auto mb-2 w-fit rounded-full bg-punch px-4 py-2 font-semibold text-black">Copying was blocked. Copy each field instead.</p>}
-        <div className="pointer-events-auto mx-auto flex max-w-lg gap-2">
-          <a href="#/" aria-label="Scan another item" className={`${linkButton('raised')} size-14 !px-0`}>
-            <Camera className="size-6" aria-hidden />
-          </a>
-          {tab === 'price' && (
-            <a href={soldSearchUrl(query)} target="_blank" rel="noopener noreferrer" className={`${linkButton('solid')} min-h-14 flex-1 text-lg`}>
-              See what sold on eBay
-              <ExternalLink className="size-5" aria-hidden />
+        <div className="pointer-events-auto mx-auto max-w-lg">
+          {tab === 'listing' && copy !== 'idle' && (
+            <div role="status" className={`mb-2 flex animate-stick items-center justify-between gap-3 rounded-[24px] py-2 pl-5 pr-2 text-black ${copy === 'copied' ? 'bg-lime' : 'bg-punch'}`}>
+              <p className="font-semibold">
+                {copy === 'copied'
+                  ? scan.listed ? 'Marked as listed.' : 'Listing copied. Paste it into eBay.'
+                  : 'This browser blocked the copy. Use the copy buttons by each field.'}
+              </p>
+              {copy === 'copied' && !scan.listed && (
+                <Button className="!bg-black !text-white" onClick={() => scanStore.update(scan.id, { listed: true })}>
+                  It&apos;s listed
+                </Button>
+              )}
+            </div>
+          )}
+          <div className="flex gap-2">
+            <a href="#/" aria-label="Scan another item" className={`${linkButton('raised')} size-14 !px-0`}>
+              <Camera className="size-6" aria-hidden />
             </a>
-          )}
-          {tab === 'listing' && (
-            <Button variant="solid" className="min-h-14 flex-1 text-lg" onClick={copyAndOpen}>
-              Copy and open eBay
-              <ExternalLink className="size-5" aria-hidden />
-            </Button>
-          )}
-          {tab === 'about' && (
-            <Button variant="solid" className="min-h-14 flex-1 text-lg" onClick={() => scanStore.update(scan.id, { listed: !scan.listed })}>
-              {scan.listed ? 'Mark as not listed' : 'Mark as listed'}
-            </Button>
-          )}
+            {tab === 'price' && (
+              <a href={soldSearchUrl(query)} target="_blank" rel="noopener noreferrer" className={`${linkButton('solid')} min-h-14 flex-1 text-lg`}>
+                See what sold on eBay
+                <ExternalLink className="size-5" aria-hidden />
+              </a>
+            )}
+            {tab === 'listing' && (
+              <Button variant="solid" className="min-h-14 flex-1 text-lg" onClick={copyAndOpen}>
+                Copy and open eBay
+                <ExternalLink className="size-5" aria-hidden />
+              </Button>
+            )}
+            {tab === 'about' && (
+              <Button variant="solid" className="min-h-14 flex-1 text-lg" onClick={() => scanStore.update(scan.id, { listed: !scan.listed })}>
+                {scan.listed ? 'Mark as not listed' : 'Mark as listed'}
+              </Button>
+            )}
+          </div>
         </div>
       </div>
     </>

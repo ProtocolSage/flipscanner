@@ -3,8 +3,8 @@ import type { Analysis } from './analysis';
 import type { PhotoSet, ScanRecord } from './types';
 
 // Reads scans saved by the first version. Their prices came from a model with
-// web search switched off, so every comp is brought in as unsourced and the
-// item falls back to a clearly labeled estimate until it is checked.
+// web search switched off, so none of its comps are brought in. The item shows a
+// clearly labeled estimate until its prices are checked.
 
 type Loose = Record<string, unknown>;
 
@@ -68,7 +68,6 @@ export function convertLegacyScan(raw: unknown): { record: ScanRecord; photos: P
       summary: str(cond.description),
       flaws: arr(obj(old.condition).notes).map((n) => str(n)),
     },
-    comps: [],
     estimate: {
       low: num(market.low) || num(pricing.quick),
       high: num(market.high) || num(pricing.aggressive),
@@ -118,7 +117,7 @@ export function convertLegacyScan(raw: unknown): { record: ScanRecord; photos: P
       legacy: true,
       state: {
         status: 'ready',
-        result: { analysis: { ...analysis, comps: [] }, sources: [], searched: false, model: str(old.model), costUsd: null },
+        result: { analysis, model: str(old.model), costUsd: null },
         draft: {
           title: analysis.listing.title,
           description: analysis.listing.description,

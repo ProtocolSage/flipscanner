@@ -66,10 +66,16 @@ describe('judgeBuy', () => {
   });
   it('will not say buy on a guess', () => {
     const v = judgeBuy(1, valueItem([], [], { low: 90, high: 110, reasoning: '' }), 5, 'beanie', 90);
-    expect(v).toMatchObject({ action: 'MAYBE', heldBack: true });
+    expect(v).toMatchObject({ action: 'MAYBE', heldBack: 'unproven' });
   });
   it('will not say buy when unsure what the item is', () => {
-    expect(judgeBuy(1, sold(100), 5, 'beanie', 40)).toMatchObject({ action: 'MAYBE', heldBack: true });
+    const web = valueItem([comp(100, 'sold')], [], { low: 0, high: 0, reasoning: '' });
+    expect(judgeBuy(1, web, 5, 'beanie', 40)).toMatchObject({ action: 'MAYBE', heldBack: 'unsure' });
+    expect(judgeBuy(1, web, 5, 'beanie', 60)).toMatchObject({ action: 'BUY', heldBack: null });
+  });
+  it('trusts sold prices the user matched by eye, even for an item it is unsure of', () => {
+    const mine = valueItem([], [100], { low: 0, high: 0, reasoning: '' });
+    expect(judgeBuy(1, mine, 5, 'beanie', 40)).toMatchObject({ action: 'BUY', heldBack: null });
   });
   it('passes when there is no price at all', () => {
     expect(judgeBuy(0, valueItem([], [], { low: 0, high: 0, reasoning: '' }), 5, 'other', 90).action).toBe('PASS');

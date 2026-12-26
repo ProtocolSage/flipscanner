@@ -6,7 +6,8 @@ import { scanStore } from '@/hooks/use-scans';
 import { requestLock } from '@/lib/api-client';
 import { toCsv } from '@/lib/ebay';
 import { money } from '@/lib/pricing';
-import { isReady, type ReadyScan, type ScanRecord } from '@/lib/types';
+import type { Snapshot } from '@/lib/scan-store';
+import { isReady, type ReadyScan } from '@/lib/types';
 import { ItemCard } from './item-card';
 import { Button, FIELD, IconButton, linkButton } from './ui';
 
@@ -27,7 +28,7 @@ function downloadCsv(scans: ReadyScan[]) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-export function ItemsView({ scans, loaded }: { scans: ScanRecord[]; loaded: boolean }) {
+export function ItemsView({ scans, progress, loaded }: Pick<Snapshot, 'scans' | 'progress' | 'loaded'>) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
 
@@ -82,7 +83,7 @@ export function ItemsView({ scans, loaded }: { scans: ScanRecord[]; loaded: bool
         </div>
 
         <div className="relative mt-6">
-          <Search className="absolute left-4 top-1/2 size-5 -translate-y-1/2 text-soft" aria-hidden />
+          <Search className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-soft" aria-hidden />
           <input type="search" aria-label="Search items" placeholder="Search" value={query} onChange={(e) => setQuery(e.target.value)} className={`${FIELD} rounded-full pl-12`} />
         </div>
         <div role="group" aria-label="Show" className="mt-3 flex gap-2">
@@ -108,7 +109,7 @@ export function ItemsView({ scans, loaded }: { scans: ScanRecord[]; loaded: bool
           <p className="py-16 text-center text-soft">No items match.</p>
         ) : (
           <ul className="mt-6 grid grid-cols-2 gap-x-3 gap-y-6 md:grid-cols-4">
-            {shown.map((s) => <ItemCard key={s.id} scan={s} />)}
+            {shown.map((s) => <ItemCard key={s.id} scan={s} progress={progress[s.id]} />)}
           </ul>
         )}
 

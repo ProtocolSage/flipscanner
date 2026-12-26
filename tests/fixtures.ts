@@ -1,5 +1,6 @@
 import type { Analysis } from '@/lib/analysis';
-import type { AnalyzeResponse, ReadyScan } from '@/lib/types';
+import type { Comp } from '@/lib/evidence';
+import type { PriceResult, ReadyScan, ScanResult } from '@/lib/types';
 
 export function makeAnalysis(patch: Partial<Analysis> = {}): Analysis {
   return {
@@ -7,7 +8,6 @@ export function makeAnalysis(patch: Partial<Analysis> = {}): Analysis {
     category: 'beanie',
     searchQuery: 'Ty Beanie Baby Princess Bear 1997 PVC',
     condition: { ebayGrade: 'Used', summary: 'Clean, with a creased swing tag.', flaws: ['Creased swing tag'] },
-    comps: [],
     estimate: { low: 4, high: 10, reasoning: 'Common bear.' },
     listing: {
       title: 'Ty Beanie Baby Princess Diana Bear 1997 PVC Pellets Purple',
@@ -23,12 +23,28 @@ export function makeAnalysis(patch: Partial<Analysis> = {}): Analysis {
   };
 }
 
-export function makeResponse(patch: Partial<AnalyzeResponse> = {}): AnalyzeResponse {
-  return { analysis: { ...makeAnalysis(), comps: [] }, sources: [], searched: true, model: 'grok-test', costUsd: 0.05, ...patch };
+export function makeResult(patch: Partial<Analysis> = {}): ScanResult {
+  return { analysis: makeAnalysis(patch), model: 'grok-test', costUsd: 0.02 };
 }
 
+export const makeComp = (price: number, patch: Partial<Comp> = {}): Comp => ({
+  title: 'Princess the Bear',
+  price,
+  kind: 'sold',
+  source: 'WorthPoint',
+  url: `https://worthpoint.com/item/${price}`,
+  date: null,
+  sourced: true,
+  ...patch,
+});
+
+export const makePrices = (...prices: number[]): PriceResult => ({
+  comps: prices.map((p) => makeComp(p)),
+  costUsd: 0.03,
+});
+
 export function makeScan(patch: Partial<ReadyScan> = {}): ReadyScan {
-  const result = makeResponse();
+  const result = makeResult();
   return {
     id: 'a',
     createdAt: Date.UTC(2026, 11, 24),

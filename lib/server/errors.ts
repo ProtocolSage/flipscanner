@@ -23,13 +23,14 @@ export class UserFacingError extends Error {
   }
 }
 
-export function errorResponse(e: unknown): NextResponse<ApiError> {
-  if (e instanceof UserFacingError) {
-    return NextResponse.json({ code: e.code, error: e.message }, { status: STATUS[e.code] });
-  }
+/** What the user is told. Anything unexpected is logged and kept vague. */
+export function describeError(e: unknown): ApiError {
+  if (e instanceof UserFacingError) return { code: e.code, error: e.message };
   console.error('[flipscanner] unexpected error', e);
-  return NextResponse.json(
-    { code: 'provider_error', error: 'Something went wrong on the server. Try again.' },
-    { status: 500 }
-  );
+  return { code: 'provider_error', error: 'Something went wrong on the server. Try again.' };
+}
+
+export function errorResponse(e: unknown): NextResponse<ApiError> {
+  const body = describeError(e);
+  return NextResponse.json(body, { status: STATUS[body.code] });
 }

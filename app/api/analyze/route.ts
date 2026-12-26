@@ -1,17 +1,18 @@
-import { NextResponse } from 'next/server';
 import { serverConfig } from '@/lib/server/config';
 import { UserFacingError, errorResponse } from '@/lib/server/errors';
 import { PER_DAY, PER_MINUTE, createLimiter } from '@/lib/server/rate-limit';
 import { analyzeRequestSchema, readBody } from '@/lib/server/request';
+import { scanItem } from '@/lib/server/scan';
 import { requireSession } from '@/lib/server/session';
-import { analyzeItem } from '@/lib/server/xai';
+import { streamEvents } from '@/lib/server/stream';
+import type { ScanNews, ScanResult, StreamEvent } from '@/lib/types';
 
 export const runtime = 'nodejs';
-/** Search attempt plus fallback. Needs Fluid compute on Vercel, the default for new projects. */
-export const maxDuration = 180;
+export const maxDuration = 90;
 
 const allow = createLimiter();
 
+/** Names the item and writes its listing. Sends news on the way. */
 export async function POST(req: Request) {
   try {
     const session = await requireSession();
@@ -23,7 +24,9 @@ export async function POST(req: Request) {
     if (!allowed) {
       throw new UserFacingError('rate_limited', 'Too many scans. Wait a minute, then try again.');
     }
-    return NextResponse.json(await analyzeItem(body));
+    return streamEvents<StreamEvent<ScanNews, ScanResult>>(async (send, signal) => {
+      send({ type: 'done', result: await scanItem(body, send, signal) });
+    });
   } catch (e) {
     return errorResponse(e);
   }

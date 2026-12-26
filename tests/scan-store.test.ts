@@ -4,8 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiFailure } from '@/lib/api-client';
 import { ScanStore } from '@/lib/scan-store';
 import type { ScanStorage } from '@/lib/storage';
-import type { AnalyzeResponse, PhotoSet, ScanRecord, ScanRequest } from '@/lib/types';
-import { makeResponse, makeScan } from './fixtures';
+import type { PhotoSet, PriceRequest, PriceResult, ScanNews, ScanRecord, ScanRequest, ScanResult } from '@/lib/types';
+import { makeAnalysis, makePrices, makeResult, makeScan } from './fixtures';
 
 const REQUEST: ScanRequest = { askingPrice: null, categoryHint: null, conditionHint: null, note: '' };
 const photo = () => new Blob(['x'], { type: 'image/jpeg' });
@@ -27,15 +27,25 @@ function memoryStorage(initial: ScanRecord[] = []) {
   return { storage, items };
 }
 
+interface Call<R> { resolve: (r: R) => void; reject: (e: Error) => void; signal: AbortSignal }
+const NAMED = (({ identification, category, searchQuery }) => ({ identification, category, searchQuery }))(makeAnalysis());
+
 function setup(initial: ScanRecord[] = [], storage = memoryStorage(initial)) {
-  const calls: { resolve: (r: AnalyzeResponse) => void; reject: (e: Error) => void; signal: AbortSignal }[] = [];
+  const calls: (Call<ScanResult> & { news: (n: ScanNews) => void })[] = [];
+  const priceCalls: (Call<PriceResult> & { body: PriceRequest })[] = [];
   const store = new ScanStore({
     storage: storage.storage,
     encode: async (p) => p.map(() => ({ data: 'x', mediaType: 'image/jpeg' })),
-    analyze: (_body, signal) => new Promise((resolve, reject) => calls.push({ resolve, reject, signal })),
+    scan: (_body, news, signal) => new Promise((resolve, reject) => calls.push({ resolve, reject, signal, news })),
+    findPrices: (body, _news, signal) => new Promise((resolve, reject) => priceCalls.push({ resolve, reject, signal, body })),
   });
-  const statusOf = (id: string) => store.getSnapshot().scans.find((s) => s.id === id)?.state.status;
-  return { store, calls, statusOf, items: storage.items };
+  const find = (id: string) => store.getSnapshot().scans.find((s) => s.id === id);
+  const statusOf = (id: string) => find(id)?.state.status;
+  const priceOf = (id: string) => {
+    const state = find(id)?.state;
+    return state?.status === 'ready' ? state.draft.price : null;
+  };
+  return { store, calls, priceCalls, find, statusOf, priceOf, items: storage.items };
 }
 
 describe('ScanStore', () => {
@@ -46,9 +56,79 @@ describe('ScanStore', () => {
     await tick();
     expect(calls).toHaveLength(2);
     expect(ids.map(statusOf)).toEqual(['scanning', 'scanning', 'queued', 'queued']);
-    calls[0].resolve(makeResponse());
+    calls[0].resolve(makeResult());
     await tick();
     expect(ids.map(statusOf)).toEqual(['ready', 'scanning', 'scanning', 'queued']);
+  });
+
+  it('looks for prices as soon as the item has a name, without waiting for the listing', async () => {
+    const { store, calls, priceCalls, find } = setup();
+    const id = await store.add([photo()], null, { ...REQUEST, note: 'creased tag' });
+    await tick();
+    expect(priceCalls).toHaveLength(0);
+    calls[0].news({ type: 'identified', item: NAMED });
+    expect(find(id)?.state).toMatchObject({ status: 'scanning', name: 'Ty Princess the Bear' });
+    expect(priceCalls[0].body).toMatchObject({ searchQuery: NAMED.searchQuery, note: 'creased tag' });
+    calls[0].resolve(makeResult());
+    await tick();
+    expect(priceCalls).toHaveLength(1); // Not started a second time.
+  });
+
+  it.each([['before', true], ['after', false]])('uses prices that arrive %s the listing', async (_when, pricesFirst) => {
+    const { store, calls, priceCalls, priceOf } = setup();
+    const id = await store.add([photo()], null, REQUEST);
+    await tick();
+    calls[0].news({ type: 'identified', item: NAMED });
+    const steps = [() => priceCalls[0].resolve(makePrices(20, 22, 24)), () => calls[0].resolve(makeResult())];
+    for (const step of pricesFirst ? steps : steps.reverse()) {
+      step();
+      await tick();
+    }
+    expect(priceOf(id)).toBe(22);
+  });
+
+  it("leaves the user's own price alone when prices arrive", async () => {
+    const { store, calls, priceCalls, priceOf } = setup();
+    const id = await store.add([photo()], null, REQUEST);
+    await tick();
+    calls[0].resolve(makeResult());
+    await tick();
+    expect(priceOf(id)).toBe(7); // The middle of the 4 to 10 estimate.
+    store.updateDraft(id, { price: 15 });
+    priceCalls[0].resolve(makePrices(40));
+    await tick();
+    expect(priceOf(id)).toBe(15);
+  });
+
+  it('keeps the item when the price search fails, and can search again', async () => {
+    const { store, calls, priceCalls, find, statusOf } = setup();
+    const id = await store.add([photo()], null, REQUEST);
+    await tick();
+    calls[0].resolve(makeResult());
+    await tick();
+    priceCalls[0].reject(new Error('Too slow'));
+    await tick();
+    expect(statusOf(id)).toBe('ready');
+    expect(find(id)?.prices).toEqual({ status: 'failed', message: 'Too slow' });
+    store.recheckPrices(id);
+    store.recheckPrices(id); // A double tap must not search twice.
+    priceCalls[1].resolve(makePrices(9));
+    await tick();
+    expect(find(id)?.prices?.status).toBe('done');
+    expect(priceCalls).toHaveLength(2);
+  });
+
+  it('stops the price search when the scan itself fails', async () => {
+    const { store, calls, priceCalls, find } = setup();
+    const id = await store.add([photo()], null, REQUEST);
+    await tick();
+    calls[0].news({ type: 'identified', item: NAMED });
+    calls[0].reject(new Error('Cut off'));
+    await tick();
+    expect(priceCalls[0].signal.aborted).toBe(true);
+    priceCalls[0].reject(new Error('aborted'));
+    await tick();
+    expect(find(id)).toMatchObject({ state: { status: 'failed' }, prices: undefined });
   });
 
   it('holds scans in line when the session ends, then runs them once unlocked', async () => {
@@ -63,7 +143,7 @@ describe('ScanStore', () => {
     store.unlock();
     await tick();
     expect(calls).toHaveLength(4);
-    calls[2].resolve(makeResponse());
+    calls[2].resolve(makeResult());
     await tick();
     expect(statusOf(ids[0])).toBe('ready');
   });
@@ -77,25 +157,28 @@ describe('ScanStore', () => {
     expect(statusOf(id)).toBe('failed');
     store.retryFailed();
     await tick();
-    calls[1].resolve(makeResponse());
+    calls[1].resolve(makeResult());
     await tick();
     expect(statusOf(id)).toBe('ready');
   });
 
   it('cancels a running scan and ignores its late answer', async () => {
-    const { store, calls, items } = setup();
+    const { store, calls, priceCalls, items } = setup();
     const id = await store.add([photo()], null, REQUEST);
     await tick();
+    calls[0].news({ type: 'identified', item: NAMED });
     await store.remove(id);
-    expect(calls[0].signal.aborted).toBe(true);
-    calls[0].resolve(makeResponse());
+    expect([calls[0].signal.aborted, priceCalls[0].signal.aborted]).toEqual([true, true]);
+    calls[0].resolve(makeResult());
+    priceCalls[0].resolve(makePrices(5));
     await tick();
+    expect(priceCalls).toHaveLength(1);
     expect(store.getSnapshot().scans).toEqual([]);
     expect(items.size).toBe(0);
   });
 
   it('gives back the old result when a rescan fails', async () => {
-    const scan = makeScan();
+    const scan = makeScan({ prices: { status: 'done', result: makePrices(30) } });
     scan.state.draft.title = 'My edited title';
     const { store, calls } = setup([scan]);
     await store.load();
@@ -106,17 +189,20 @@ describe('ScanStore', () => {
     const after = store.getSnapshot().scans[0];
     expect(after.rescanError).toBe('Busy');
     expect(after.state.status === 'ready' && after.state.draft.title).toBe('My edited title');
+    expect(after.prices).toMatchObject({ status: 'done', result: { comps: [{ price: 30 }] } });
   });
 
   it('resumes queued scans on load but asks before repeating an interrupted one', async () => {
     const base = makeScan();
-    const { store, calls, statusOf } = setup([
+    const { store, calls, find, statusOf } = setup([
       { ...base, id: 'q', state: { status: 'queued' } },
       { ...base, id: 's', state: { status: 'scanning', startedAt: 1 } },
+      { ...base, id: 'p', prices: { status: 'checking', startedAt: 1 } },
     ]);
     await store.load();
     await tick();
-    expect([statusOf('q'), statusOf('s')]).toEqual(['scanning', 'failed']);
+    expect(['q', 's', 'p'].map(statusOf)).toEqual(['scanning', 'failed', 'ready']);
+    expect(find('p')?.prices?.status).toBe('failed');
     expect(calls).toHaveLength(1);
   });
 
@@ -130,7 +216,7 @@ describe('ScanStore', () => {
     await store.load();
     const id = await store.add([photo()], null, REQUEST);
     await tick();
-    calls[0].resolve(makeResponse());
+    calls[0].resolve(makeResult());
     await tick();
     expect(statusOf(id)).toBe('ready');
     expect(store.getSnapshot().storageError).toBe(true);
@@ -156,5 +242,22 @@ describe('storage upgrade', () => {
     const db = await openDB('flipscanner', 2);
     expect(await db.count('scans')).toBe(1);
     db.close();
+  });
+
+  it('gives photos back as they went in, and never lets an old save land last', async () => {
+    const { storage } = await import('@/lib/storage');
+    const record = makeScan({ id: 'b', thumb: new Blob(['thumb'], { type: 'image/jpeg' }) });
+    await storage.savePhotos({ id: 'b', originals: [new Blob(['one'], { type: 'image/png' })], edited: [] });
+    const slow = new Blob(['old']);
+    slow.arrayBuffer = () => new Promise((r) => setTimeout(() => r(new ArrayBuffer(3)), 20));
+    await Promise.all([
+      storage.save({ ...record, thumb: slow, soldPrices: [1] }),
+      storage.save({ ...record, soldPrices: [2] }),
+    ]);
+    const [loaded] = (await storage.loadAll()).filter((s) => s.id === 'b');
+    expect(loaded.soldPrices).toEqual([2]);
+    expect([await loaded.thumb?.text(), loaded.thumb?.type]).toEqual(['thumb', 'image/jpeg']);
+    const photos = await storage.loadPhotos('b');
+    expect([await photos?.originals[0].text(), photos?.originals[0].type]).toEqual(['one', 'image/png']);
   });
 });

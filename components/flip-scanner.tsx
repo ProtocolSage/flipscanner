@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRoute } from '@/hooks/use-route';
 import { scanStore, useScans, useWakeLock } from '@/hooks/use-scans';
+import { isWorking } from '@/lib/types';
 import { CameraView, EMPTY_SHOT } from './camera-view';
 import { ItemView } from './item-view';
 import { ItemsView } from './items-view';
@@ -11,11 +12,11 @@ import { linkButton } from './ui';
 
 export function FlipScanner({ unlocked: initiallyUnlocked }: { unlocked: boolean }) {
   const route = useRoute();
-  const { scans, loaded, storageError, locked } = useScans();
+  const { scans, progress, loaded, storageError, locked } = useScans();
   const [unlocked, setUnlocked] = useState(initiallyUnlocked);
   /** Held here so photos already taken survive a visit to another screen. */
   const [shot, setShot] = useState(EMPTY_SHOT);
-  useWakeLock(scans.some((s) => s.state.status === 'scanning' || s.state.status === 'queued'));
+  useWakeLock(scans.some(isWorking));
 
   const place = route.view === 'item' ? `item/${route.id}` : route.view;
   useEffect(() => {
@@ -42,11 +43,11 @@ export function FlipScanner({ unlocked: initiallyUnlocked }: { unlocked: boolean
           free up space, then reload.
         </p>
       )}
-      {route.view === 'scan' && <CameraView scans={scans} shot={shot} setShot={setShot} />}
-      {route.view === 'items' && <ItemsView scans={scans} loaded={loaded} />}
+      {route.view === 'scan' && <CameraView scans={scans} progress={progress} shot={shot} setShot={setShot} />}
+      {route.view === 'items' && <ItemsView scans={scans} progress={progress} loaded={loaded} />}
       {route.view === 'item' &&
         (open ? (
-          <ItemView key={open.id} scan={open} />
+          <ItemView key={open.id} scan={open} progress={progress[open.id]} />
         ) : (
           loaded && (
             <main className="grid min-h-dvh place-content-center gap-5 px-8 text-center">

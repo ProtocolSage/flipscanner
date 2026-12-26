@@ -3,10 +3,13 @@
 import { ExternalLink, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import type { CSSProperties } from 'react';
-import type { Comp } from '@/lib/evidence';
+import { scanStore } from '@/hooks/use-scans';
 import { money, parsePrice, profitFor, type Strategy, type Valuation } from '@/lib/pricing';
+import { describePrices } from '@/lib/progress';
+import type { Progress } from '@/lib/scan-store';
 import type { ReadyScan } from '@/lib/types';
-import { FIELD, IconButton } from './ui';
+import { Button, FIELD, IconButton } from './ui';
+import { Working } from './working';
 
 const STOPS: { id: Strategy; label: string }[] = [
   { id: 'quick', label: 'Sell fast' },
@@ -20,8 +23,9 @@ const KIND = {
   guide: { label: 'Guide', className: 'bg-raised text-text' },
 } as const;
 
-export function PricePanel({ scan, valuation, query, onQueryChange, onSoldPrices, onPrice, onCost }: {
+export function PricePanel({ scan, progress, valuation, query, onQueryChange, onSoldPrices, onPrice, onCost }: {
   scan: ReadyScan;
+  progress: Progress | undefined;
   valuation: Valuation;
   query: string;
   onQueryChange: (q: string) => void;
@@ -29,7 +33,7 @@ export function PricePanel({ scan, valuation, query, onQueryChange, onSoldPrices
   onPrice: (price: number) => void;
   onCost: (cost: number | null) => void;
 }) {
-  const { analysis, searched } = scan.state.result;
+  const { analysis } = scan.state.result;
   return (
     <div className="space-y-10">
       <SoldEntry soldPrices={scan.soldPrices} onChange={onSoldPrices} query={query} onQueryChange={onQueryChange} />
@@ -42,7 +46,7 @@ export function PricePanel({ scan, valuation, query, onQueryChange, onSoldPrices
         onPrice={onPrice}
         onCost={onCost}
       />
-      <Found comps={analysis.comps} searched={searched} />
+      <Found scan={scan} progress={progress} />
     </div>
   );
 }
@@ -73,7 +77,7 @@ function SoldEntry({ soldPrices, onChange, query, onQueryChange }: {
         }}
       >
         <label htmlFor="sold" className="sr-only">Price it sold for</label>
-        <span aria-hidden className="absolute left-5 top-1/2 -translate-y-1/2 font-display text-2xl font-bold text-soft">$</span>
+        <span aria-hidden className="pointer-events-none absolute left-5 top-1/2 -translate-y-1/2 font-display text-2xl font-bold text-soft">$</span>
         <input
           id="sold"
           inputMode="decimal"
@@ -143,7 +147,7 @@ function Keep({ price, cost, shipping, category, valuation, onPrice, onCost }: {
       <div className="mt-3 flex items-end justify-between gap-3">
         <label className="relative">
           <span className="sr-only">Price in dollars</span>
-          <span aria-hidden className="absolute left-0 top-1/2 -translate-y-1/2 font-display text-5xl font-extrabold">$</span>
+          <span aria-hidden className="pointer-events-none absolute left-0 top-1/2 -translate-y-1/2 font-display text-5xl font-extrabold">$</span>
           <input
             id="price"
             inputMode="decimal"
@@ -199,7 +203,7 @@ function Keep({ price, cost, shipping, category, valuation, onPrice, onCost }: {
         <div className="flex min-h-12 items-center justify-between gap-4">
           <dt><label htmlFor="cost">What it costs you</label></dt>
           <dd className="relative">
-            <span aria-hidden className="absolute left-3 top-1/2 -translate-y-1/2 text-soft">$</span>
+            <span aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-soft">$</span>
             <input
               id="cost"
               inputMode="decimal"
@@ -227,19 +231,37 @@ function Keep({ price, cost, shipping, category, valuation, onPrice, onCost }: {
   );
 }
 
-function Found({ comps, searched }: { comps: Comp[]; searched: boolean }) {
-  const sourced = comps.filter((c) => c.sourced);
-  const dropped = comps.length - sourced.length;
+function Found({ scan, progress }: { scan: ReadyScan; progress: Progress | undefined }) {
+  const { prices } = scan;
+  const all = prices?.status === 'done' ? prices.result.comps : [];
+  const comps = all.filter((c) => c.sourced);
+  const dropped = all.length - comps.length;
+
   return (
     <section aria-labelledby="found-title">
       <h2 id="found-title" className="font-display text-3xl font-bold">Found online</h2>
-      {sourced.length === 0 ? (
-        <p className="mt-2 text-soft">
-          {searched ? 'The search found no page with a matching price.' : 'The web search didn’t finish for this scan.'}
-        </p>
+      {prices?.status === 'checking' ? (
+        <Working
+          work={{ text: describePrices(progress), since: prices.startedAt }}
+          className="mt-3 rounded-2xl bg-sky px-4 py-3 font-medium text-black"
+        />
       ) : (
+        comps.length === 0 && (
+          <>
+            <p className="mt-2 text-soft">
+              {prices?.status === 'done'
+                ? 'No page had a price for a matching item.'
+                : (prices?.message ?? 'Prices were never checked for this item.')}
+            </p>
+            <Button className="mt-3" onClick={() => scanStore.recheckPrices(scan.id)}>
+              {prices ? 'Look again' : 'Look for prices'}
+            </Button>
+          </>
+        )
+      )}
+      {comps.length > 0 && (
         <ul className="mt-2 divide-y divide-line">
-          {sourced.map((c, i) => (
+          {comps.map((c, i) => (
             <li key={`${c.url}-${i}`}>
               <a href={c.url ?? undefined} target="_blank" rel="noopener noreferrer" className="flex min-h-16 items-center gap-3 py-3">
                 <span className="min-w-0 flex-1">

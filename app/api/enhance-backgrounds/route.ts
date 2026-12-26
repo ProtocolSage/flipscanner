@@ -1,10 +1,10 @@
 import { NextResponse } from 'next/server';
 import { serverConfig } from '@/lib/server/config';
 import { UserFacingError, errorResponse } from '@/lib/server/errors';
+import { replaceBackground } from '@/lib/server/photo-edit';
 import { PER_DAY, PER_MINUTE, createLimiter } from '@/lib/server/rate-limit';
 import { editRequestSchema, readBody } from '@/lib/server/request';
 import { requireSession } from '@/lib/server/session';
-import { replaceBackground } from '@/lib/server/xai';
 
 export const runtime = 'nodejs';
 export const maxDuration = 90;
@@ -22,7 +22,7 @@ export async function POST(req: Request) {
     if (!allowed) {
       throw new UserFacingError('rate_limited', 'Too many photo edits. Wait a minute, then try again.');
     }
-    return NextResponse.json(await replaceBackground(body.image, body.itemName, body.background));
+    return NextResponse.json(await replaceBackground(body.images, body.itemName));
   } catch (e) {
     return errorResponse(e);
   }

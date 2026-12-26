@@ -18,6 +18,8 @@ function List({ title, items }: { title: string; items: string[] }) {
 
 export function AboutPanel({ scan }: { scan: ReadyScan }) {
   const { result } = scan.state;
+  const costs = [result.costUsd, scan.prices?.status === 'done' ? scan.prices.result.costUsd : null];
+  const cost = costs.reduce<number>((sum, c) => sum + (c ?? 0), 0);
   const { condition, identification, risks, tips } = result.analysis;
   return (
     <div className="space-y-8">
@@ -54,7 +56,7 @@ export function AboutPanel({ scan }: { scan: ReadyScan }) {
       </div>
       <p className="text-[15px] text-soft">
         Read by {result.model || 'an earlier model'}
-        {result.costUsd !== null && `. This scan cost ${(result.costUsd * 100).toFixed(1)}¢`}.
+        {cost > 0 && `. This scan cost ${(cost * 100).toFixed(1)}¢`}.
       </p>
     </div>
   );

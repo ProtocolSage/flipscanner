@@ -1,0 +1,92 @@
+import 'server-only';
+import {
+  analysisWireSchema,
+  compsWireSchema,
+  identifiedSchema,
+  normalizeAnalysis,
+  normalizeComps,
+  normalizeIdentified,
+} from '../analysis';
+import { checkComps } from '../evidence';
+import { completedFields } from '../partial-json';
+import type { AnalyzeRequest, PriceNews, PriceRequest, PriceResult, ScanNews, ScanResult } from '../types';
+import { serverConfig } from './config';
+import { PRICES_PROMPT, SCAN_PROMPT, buildPricesPrompt, buildScanPrompt } from './prompt';
+import { askGrok, type SearchAction } from './xai';
+
+const SCAN_TIMEOUT_MS = 75_000;
+const PRICES_TIMEOUT_MS = 75_000;
+/** Rounds of searching and reading. Each one adds several seconds. */
+const SEARCH_TURNS = 4;
+
+/** Looks at the photos once: names the item, then writes the listing. */
+export async function scanItem(
+  req: AnalyzeRequest,
+  send: (news: ScanNews) => void,
+  signal: AbortSignal
+): Promise<ScanResult> {
+  const { model, effort } = serverConfig();
+  let named = false;
+  const { value, costUsd } = await askGrok({
+    label: 'scan',
+    model,
+    effort,
+    system: SCAN_PROMPT,
+    content: [
+      ...req.images.map((img) => ({
+        type: 'input_image',
+        image_url: `data:${img.mediaType};base64,${img.data}`,
+        detail: 'high',
+      })),
+      { type: 'input_text', text: buildScanPrompt(req) },
+    ],
+    schema: analysisWireSchema,
+    timeoutMs: SCAN_TIMEOUT_MS,
+    signal,
+    onStart: () => send({ type: 'looking' }),
+    onText: (text) => {
+      if (named) return;
+      const item = identifiedSchema.safeParse(completedFields(text));
+      if (!item.success) return;
+      named = true;
+      send({ type: 'identified', item: normalizeIdentified(item.data) });
+    },
+  });
+  return { analysis: normalizeAnalysis(value), model, costUsd };
+}
+
+function newsFrom(action: SearchAction): PriceNews | null {
+  const query = action.query || action.queries?.[0];
+  if (query) return { type: 'searching', query };
+  if (!action.url) return null;
+  try {
+    return { type: 'reading', site: new URL(action.url).hostname.replace(/^www\./, '') };
+  } catch {
+    return null;
+  }
+}
+
+/** Searches the web for prices of an item that is already named. */
+export async function findPrices(
+  req: PriceRequest,
+  send: (news: PriceNews) => void,
+  signal: AbortSignal
+): Promise<PriceResult> {
+  const { model } = serverConfig();
+  const { value, sources, costUsd } = await askGrok({
+    label: 'prices',
+    model,
+    effort: 'low',
+    system: PRICES_PROMPT,
+    content: [{ type: 'input_text', text: buildPricesPrompt(req) }],
+    schema: compsWireSchema,
+    timeoutMs: PRICES_TIMEOUT_MS,
+    signal,
+    searchTurns: SEARCH_TURNS,
+    onSearch: (action) => {
+      const news = newsFrom(action);
+      if (news) send(news);
+    },
+  });
+  return { comps: checkComps(normalizeComps(value.comps), sources), costUsd };
+}

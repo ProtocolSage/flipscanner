@@ -7,9 +7,10 @@ import { useCamera } from '@/hooks/use-camera';
 import { scanStore } from '@/hooks/use-scans';
 import { makeThumb, preparePhoto } from '@/lib/images';
 import { parsePrice } from '@/lib/pricing';
-import type { ScanRecord } from '@/lib/types';
+import type { Snapshot } from '@/lib/scan-store';
+import { isWorking } from '@/lib/types';
 import { DetailsSheet, EMPTY_DETAILS, type Details } from './details-sheet';
-import { FinishBanner } from './finish-banner';
+import { ScanBanner } from './scan-banner';
 import { BlobImage, Button, IconButton } from './ui';
 
 const MAX_PHOTOS = 4;
@@ -24,12 +25,11 @@ export const EMPTY_SHOT: Shot = { photos: [], buying: false, asking: '', details
 
 const HINTS = ['Front of the item', 'Back or label', 'Any tag, close up', 'Any damage'];
 
-export function CameraView({ scans, shot, setShot }: {
-  scans: ScanRecord[];
+export function CameraView({ scans, progress, shot, setShot }: Pick<Snapshot, 'scans' | 'progress'> & {
   shot: Shot;
   setShot: Dispatch<SetStateAction<Shot>>;
 }) {
-  const { videoRef, status, torch, toggleTorch, capture } = useCamera();
+  const { videoRef, status, dark, torch, toggleTorch, capture } = useCamera();
   const [flash, setFlash] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -41,7 +41,7 @@ export function CameraView({ scans, shot, setShot }: {
   const price = parsePrice(shot.asking);
   const priceInvalid = shot.buying && shot.asking.trim() !== '' && price === null;
   const needsPrice = shot.buying && price === null;
-  const working = scans.filter((s) => s.state.status === 'scanning' || s.state.status === 'queued').length;
+  const working = scans.filter(isWorking).length;
   const latest = scans[0]?.thumb;
 
   const addPhotos = (blobs: Blob[]) =>
@@ -96,14 +96,13 @@ export function CameraView({ scans, shot, setShot }: {
     <div className="always-dark bg-ground text-text">
       <div className="mx-auto flex h-dvh min-h-[600px] max-w-lg flex-col px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(0.75rem,env(safe-area-inset-top))]">
         <input ref={libraryRef} type="file" accept="image/*" multiple className="hidden" onChange={(e) => pick(e.target)} />
-        <FinishBanner scans={scans} />
 
         <header className="flex items-center justify-between pb-3">
           <h1 className="rounded-lg bg-lemon px-3 py-1.5 font-display text-xl font-extrabold leading-none text-black">
             FlipScanner
           </h1>
           <a href="#/items" className="flex min-h-12 items-center gap-2 rounded-full bg-raised py-1 pl-4 pr-1.5 font-semibold active:scale-95">
-            {working > 0 ? `${working} scanning` : 'Items'}
+            Items
             <span className="relative grid size-9 place-items-center overflow-hidden rounded-full bg-line text-sm">
               {latest ? <BlobImage blob={latest} alt="" className="size-full object-cover" /> : scans.length}
               {working > 0 && <span aria-hidden className="absolute inset-x-0 h-0.5 animate-sweep bg-sky" />}
@@ -131,21 +130,26 @@ export function CameraView({ scans, shot, setShot }: {
             </div>
           )}
 
-          {torch !== null && (
-            <IconButton
-              label={torch ? 'Turn light off' : 'Turn light on'}
-              aria-pressed={torch}
-              onClick={() => void toggleTorch()}
-              className={`absolute right-3 top-3 ${torch ? 'bg-lemon text-black' : 'bg-black/60 text-white'}`}
-            >
-              {torch ? <Zap className="size-5" aria-hidden /> : <ZapOff className="size-5" aria-hidden />}
-            </IconButton>
-          )}
+          <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col items-end gap-2 p-2 *:pointer-events-auto">
+            <div className="w-full">
+              <ScanBanner scans={scans} progress={progress} />
+            </div>
+            {torch !== null && (
+              <IconButton
+                label={torch ? 'Turn light off' : 'Turn light on'}
+                aria-pressed={torch}
+                onClick={() => void toggleTorch()}
+                className={torch ? 'bg-lemon text-black' : 'bg-black/60 text-white'}
+              >
+                {torch ? <Zap className="size-5" aria-hidden /> : <ZapOff className="size-5" aria-hidden />}
+              </IconButton>
+            )}
+          </div>
 
           <div className="absolute inset-x-0 bottom-0 p-3">
             {(error || (status === 'live' && !full)) && (
-              <p role={error ? 'alert' : undefined} className={`mx-auto mb-3 w-fit rounded-full px-4 py-2 text-[15px] font-semibold ${error ? 'bg-punch text-black' : 'bg-black/70 text-white'}`}>
-                {error ?? HINTS[shot.photos.length]}
+              <p role={error ? 'alert' : undefined} className={`mx-auto mb-3 w-fit rounded-full px-4 py-2 text-[15px] font-semibold ${error ? 'bg-punch text-black' : dark ? 'bg-tang text-black' : 'bg-black/70 text-white'}`}>
+                {error ?? (dark ? 'Too dark. Turn on a light' : HINTS[shot.photos.length])}
               </p>
             )}
             {shot.photos.length > 0 && (
@@ -190,7 +194,7 @@ export function CameraView({ scans, shot, setShot }: {
           {shot.buying ? (
             <label className="relative min-w-0 flex-1">
               <span className="sr-only">Seller&apos;s asking price in dollars</span>
-              <span aria-hidden className="absolute left-4 top-1/2 -translate-y-1/2 text-soft">$</span>
+              <span aria-hidden className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-soft">$</span>
               <input
                 inputMode="decimal"
                 autoComplete="off"

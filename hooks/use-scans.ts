@@ -1,21 +1,20 @@
 'use client';
 
 import { useEffect, useSyncExternalStore } from 'react';
-import { requestAnalysis } from '@/lib/api-client';
+import { requestPrices, requestScan } from '@/lib/api-client';
 import { encodeForUpload } from '@/lib/images';
-import { ScanStore, type Snapshot } from '@/lib/scan-store';
+import { EMPTY_SNAPSHOT, ScanStore, type Snapshot } from '@/lib/scan-store';
 import { storage } from '@/lib/storage';
 
-export const scanStore = new ScanStore({ storage, analyze: requestAnalysis, encode: encodeForUpload });
-
-const SERVER_SNAPSHOT: Snapshot = { scans: [], loaded: false, storageError: false, locked: false };
+export const scanStore = new ScanStore({
+  storage,
+  encode: encodeForUpload,
+  scan: requestScan,
+  findPrices: requestPrices,
+});
 
 export function useScans(): Snapshot {
-  const snapshot = useSyncExternalStore(
-    scanStore.subscribe,
-    scanStore.getSnapshot,
-    () => SERVER_SNAPSHOT
-  );
+  const snapshot = useSyncExternalStore(scanStore.subscribe, scanStore.getSnapshot, () => EMPTY_SNAPSHOT);
   useEffect(() => {
     void scanStore.load();
   }, []);

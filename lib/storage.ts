@@ -2,15 +2,30 @@ import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import { convertLegacyScan } from './legacy';
 import type { PhotoSet, ScanRecord } from './types';
 
+/** Safari can't store Blobs in a private window, so photos are kept as plain bytes. */
+interface StoredPhoto {
+  bytes: ArrayBuffer;
+  type: string;
+}
+/** A Blob only in records carried over from version 1. */
+type Stored = StoredPhoto | Blob;
+
+type StoredScan = Omit<ScanRecord, 'thumb'> & { thumb: Stored | null };
+type StoredPhotoSet = Omit<PhotoSet, 'originals' | 'edited'> & { originals: Stored[]; edited: Stored[] };
+
 interface FlipDb extends DBSchema {
-  items: { key: string; value: ScanRecord };
-  photos: { key: string; value: PhotoSet };
+  items: { key: string; value: StoredScan };
+  photos: { key: string; value: StoredPhotoSet };
   /** Version 1 data. Read once during the upgrade and left in place as a backup. */
   scans: { key: number; value: unknown };
 }
 
 const DB_NAME = 'flipscanner';
 const VERSION = 2;
+
+const pack = async (blob: Blob): Promise<StoredPhoto> => ({ bytes: await blob.arrayBuffer(), type: blob.type });
+const unpack = (photo: Stored): Blob =>
+  photo instanceof Blob ? photo : new Blob([photo.bytes], { type: photo.type });
 
 let dbPromise: Promise<IDBPDatabase<FlipDb>> | null = null;
 
@@ -35,28 +50,44 @@ function getDb() {
   return dbPromise;
 }
 
+/** Runs writes one after another, so an older save can never land on top of a newer one. */
+let lastWrite: Promise<unknown> = Promise.resolve();
+function inOrder<T>(write: () => Promise<T>): Promise<T> {
+  const result = lastWrite.then(write);
+  lastWrite = result.catch(() => undefined);
+  return result;
+}
+
 export const storage = {
   async loadAll(): Promise<ScanRecord[]> {
     const all = await (await getDb()).getAll('items');
-    return all.sort((a, b) => b.createdAt - a.createdAt);
+    return all
+      .map((s) => ({ ...s, thumb: s.thumb && unpack(s.thumb) }))
+      .sort((a, b) => b.createdAt - a.createdAt);
   },
-  async save(record: ScanRecord): Promise<void> {
-    await (await getDb()).put('items', record);
-  },
+  save: (record: ScanRecord): Promise<void> =>
+    inOrder(async () => {
+      const thumb = record.thumb && (await pack(record.thumb));
+      await (await getDb()).put('items', { ...record, thumb });
+    }),
   async loadPhotos(id: string): Promise<PhotoSet | undefined> {
-    return (await getDb()).get('photos', id);
+    const found = await (await getDb()).get('photos', id);
+    return found && { id, originals: found.originals.map(unpack), edited: found.edited.map(unpack) };
   },
-  async savePhotos(photos: PhotoSet): Promise<void> {
-    await (await getDb()).put('photos', photos);
-  },
-  async remove(id: string): Promise<void> {
-    const tx = (await getDb()).transaction(['items', 'photos'], 'readwrite');
-    await Promise.all([
-      tx.objectStore('items').delete(id),
-      tx.objectStore('photos').delete(id),
-      tx.done,
-    ]);
-  },
+  savePhotos: ({ id, originals, edited }: PhotoSet): Promise<void> =>
+    inOrder(async () => {
+      const packed = {
+        id,
+        originals: await Promise.all(originals.map(pack)),
+        edited: await Promise.all(edited.map(pack)),
+      };
+      await (await getDb()).put('photos', packed);
+    }),
+  remove: (id: string): Promise<void> =>
+    inOrder(async () => {
+      const tx = (await getDb()).transaction(['items', 'photos'], 'readwrite');
+      await Promise.all([tx.objectStore('items').delete(id), tx.objectStore('photos').delete(id), tx.done]);
+    }),
 };
 
 export type ScanStorage = typeof storage;

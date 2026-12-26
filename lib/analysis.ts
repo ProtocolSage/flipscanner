@@ -1,8 +1,12 @@
 import { z } from 'zod';
 
-// The one definition of what the model returns. `analysisWireSchema` is sent to
-// xAI as the structured-output schema, so it holds only types and enums.
-// `normalizeAnalysis` applies the limits that JSON Schema support varies on.
+// The one definition of what the model returns. The wire schemas are sent to xAI
+// as structured-output schemas, so they hold only types and enums. The normalize
+// functions apply the limits that JSON Schema support varies on.
+//
+// A scan is two requests: one looks at the photos and writes the listing, the
+// other searches for prices. Field order matters in the first. The model writes
+// fields in this order, and the app shows the item as soon as `searchQuery` is in.
 
 export const CATEGORY_IDS = [
   'beanie',
@@ -61,7 +65,6 @@ export const analysisWireSchema = z.object({
     summary: z.string(),
     flaws: z.array(z.string()),
   }),
-  comps: z.array(compSchema),
   estimate: z.object({ low: z.number(), high: z.number(), reasoning: z.string() }),
   listing: z.object({
     title: z.string(),
@@ -81,7 +84,17 @@ export const analysisWireSchema = z.object({
 });
 
 export type Analysis = z.infer<typeof analysisWireSchema>;
-export type WireComp = Analysis['comps'][number];
+
+/** What is known the moment the item is named, and all the price search needs. */
+export const identifiedSchema = analysisWireSchema.pick({
+  identification: true,
+  category: true,
+  searchQuery: true,
+});
+export type Identified = z.infer<typeof identifiedSchema>;
+
+export const compsWireSchema = z.object({ comps: z.array(compSchema) });
+export type WireComp = z.infer<typeof compSchema>;
 
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 const amount = (n: number) => (Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0);
@@ -97,22 +110,32 @@ export function trimTitle(title: string, max = TITLE_MAX): string {
   return (lastSpace > max * 0.6 ? cut.slice(0, lastSpace) : clean.slice(0, max)).trim();
 }
 
+export function normalizeIdentified(raw: Identified): Identified {
+  const name = raw.identification.name.trim() || 'Unidentified item';
+  return {
+    identification: {
+      ...raw.identification,
+      name,
+      confidence: Math.round(clamp(raw.identification.confidence || 0, 0, 100)),
+    },
+    category: raw.category,
+    searchQuery: raw.searchQuery.replace(/\s+/g, ' ').trim() || name,
+  };
+}
+
+export const normalizeComps = (raw: WireComp[]): WireComp[] =>
+  raw
+    .map((c) => ({ ...c, price: amount(c.price) }))
+    .filter((c) => c.price > 0)
+    .slice(0, 12);
+
 export function normalizeAnalysis(raw: Analysis): Analysis {
   const low = amount(Math.min(raw.estimate.low, raw.estimate.high));
   const high = amount(Math.max(raw.estimate.low, raw.estimate.high));
   return {
     ...raw,
-    identification: {
-      ...raw.identification,
-      name: raw.identification.name.trim() || 'Unidentified item',
-      confidence: Math.round(clamp(raw.identification.confidence || 0, 0, 100)),
-    },
-    searchQuery: raw.searchQuery.replace(/\s+/g, ' ').trim() || raw.identification.name.trim(),
+    ...normalizeIdentified(raw),
     condition: { ...raw.condition, flaws: lines(raw.condition.flaws, 10) },
-    comps: raw.comps
-      .map((c) => ({ ...c, price: amount(c.price) }))
-      .filter((c) => c.price > 0)
-      .slice(0, 12),
     estimate: { ...raw.estimate, low, high },
     listing: {
       ...raw.listing,

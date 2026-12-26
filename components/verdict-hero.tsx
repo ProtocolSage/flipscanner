@@ -3,10 +3,13 @@
 import { ArrowLeft, Images } from 'lucide-react';
 import { useRef } from 'react';
 import { money, type Valuation } from '@/lib/pricing';
+import { describeWork } from '@/lib/progress';
+import type { Progress } from '@/lib/scan-store';
 import type { ReadyScan } from '@/lib/types';
 import { VERDICT_WORD, judge } from '@/lib/verdict';
 import { PhotoViewer } from './photo-viewer';
 import { BlobImage } from './ui';
+import { Working } from './working';
 
 function basisText({ basis, count }: Valuation): string {
   const n = (one: string, many: string) => `${count} ${count === 1 ? one : many}`;
@@ -18,7 +21,7 @@ function basisText({ basis, count }: Valuation): string {
     case 'web-prices':
       return `From ${n('asking or guide price', 'asking or guide prices')}, not sales`;
     case 'estimate':
-      return 'A guess. No real prices found';
+      return 'A guess, until real prices are found';
   }
 }
 
@@ -26,11 +29,12 @@ function basisText({ basis, count }: Valuation): string {
 const fitWidth = (word: string) => `min(${Math.min(34, 128 / word.length)}vw, ${Math.min(10, 40 / word.length)}rem)`;
 
 /** The answer floods the top of the screen. Its color is the verdict. */
-export function VerdictHero({ scan }: { scan: ReadyScan }) {
+export function VerdictHero({ scan, progress }: { scan: ReadyScan; progress: Progress | undefined }) {
   const viewerRef = useRef<HTMLDialogElement>(null);
   const { valuation, verdict, sticker } = judge(scan);
   const { prices } = valuation;
-  const name = scan.state.result.analysis.identification.name;
+  const work = describeWork(scan, progress);
+  const { name, confidence } = scan.state.result.analysis.identification;
   const word = verdict ? VERDICT_WORD[verdict.action] : prices.fair > 0 ? money(prices.fair) : 'No price';
 
   return (
@@ -41,7 +45,8 @@ export function VerdictHero({ scan }: { scan: ReadyScan }) {
         className={`animate-flood pb-14 pt-[max(0.75rem,env(safe-area-inset-top))] ${sticker}`}
       >
         <div className="mx-auto max-w-lg px-4">
-          <a href="#/items" aria-label="Back to items" className="-ml-2 grid size-12 place-items-center rounded-full">
+          {/* Raised, because the box around type this large reaches over the arrow. */}
+          <a href="#/items" aria-label="Back to items" className="relative z-10 -ml-2 grid size-12 place-items-center rounded-full">
             <ArrowLeft className="size-7" aria-hidden />
           </a>
           <p className="mt-1 whitespace-nowrap font-display font-extrabold leading-[0.9]" style={{ fontSize: fitWidth(word) }}>
@@ -73,11 +78,22 @@ export function VerdictHero({ scan }: { scan: ReadyScan }) {
                   </p>
                 )
               )}
-              <p className="mt-2 font-medium">{basisText(valuation)}</p>
+              {work ? (
+                <p className="mt-2 font-medium" role="status">
+                  Checking real prices
+                  <Working work={work} className="text-[15px]" />
+                </p>
+              ) : (
+                <p className="mt-2 font-medium">{basisText(valuation)}</p>
+              )}
             </div>
           </div>
-          {verdict?.heldBack && (
-            <p className="mt-4 text-lg font-semibold">The numbers say buy, but nothing proves them yet. Check sold prices first.</p>
+          {verdict?.heldBack && !work && (
+            <p className="mt-4 text-lg font-semibold">
+              {verdict.heldBack === 'unproven'
+                ? 'The numbers say buy, but no real sale backs them yet. Check what sold on eBay first.'
+                : `The numbers say buy, but Grok is only ${confidence}% sure what this is. Compare it with what sold on eBay first.`}
+            </p>
           )}
         </div>
       </div>

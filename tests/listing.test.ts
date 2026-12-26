@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeAnalysis, trimTitle } from '@/lib/analysis';
-import { listingText, soldSearchUrl, toCsv } from '@/lib/ebay';
+import { normalizeAnalysis, normalizeComps, trimTitle } from '@/lib/analysis';
+import { listingText, sellUrl, soldSearchUrl, toCsv, valuationOf } from '@/lib/ebay';
 import { convertLegacyScan } from '@/lib/legacy';
-import { makeAnalysis, makeScan } from './fixtures';
+import { makeAnalysis, makePrices, makeScan } from './fixtures';
 
 describe('trimTitle', () => {
   it('cuts at a word and never passes 80', () => {
@@ -26,18 +26,29 @@ it('repairs swapped, negative and non-finite numbers', () => {
     makeAnalysis({
       estimate: { low: 20, high: 5, reasoning: '' },
       identification: { name: ' ', maker: '', year: '', variant: '', confidence: 400, nextPhoto: null },
-      comps: [{ title: 'x', price: -5, kind: 'sold', source: '', url: null, date: null }],
     })
   );
   expect(a.estimate).toMatchObject({ low: 5, high: 20 });
   expect(a.identification).toMatchObject({ name: 'Unidentified item', confidence: 100 });
-  expect(a.comps).toEqual([]);
+  const comp = { title: 'x', kind: 'sold' as const, source: '', url: null, date: null };
+  expect(normalizeComps([-5, 0, NaN, 9.999].map((price) => ({ ...comp, price }))).map((c) => c.price)).toEqual([10]);
 });
 
 it('builds a sold-items search', () => {
   const u = new URL(soldSearchUrl('AC/DC "Back in Black" & more'));
   expect(u.searchParams.get('_nkw')).toBe('AC/DC "Back in Black" & more');
   expect([u.searchParams.get('LH_Sold'), u.searchParams.get('LH_Complete')]).toEqual(['1', '1']);
+});
+
+it('opens eBay with the title filled in', () => {
+  const u = new URL(sellUrl('Bear & "Rose" 100% wool'));
+  expect([u.host, u.searchParams.get('title')]).toEqual(['www.ebay.com', 'Bear & "Rose" 100% wool']);
+});
+
+it('values an item from its price search only once that is done', () => {
+  expect(valuationOf(makeScan()).basis).toBe('estimate');
+  expect(valuationOf(makeScan({ prices: { status: 'checking', startedAt: 1 } })).basis).toBe('estimate');
+  expect(valuationOf(makeScan({ prices: { status: 'done', result: makePrices(10, 12) } }))).toMatchObject({ basis: 'web-sales', count: 2 });
 });
 
 it('copies the price the user chose', () => {
@@ -78,7 +89,7 @@ describe('convertLegacyScan', () => {
     const state = out?.record.state;
     if (state?.status !== 'ready') throw new Error('expected a ready item');
     expect(state.draft).toMatchObject({ title: 'Ty Peanut', price: 22 });
-    expect(state.result.analysis.comps).toEqual([]);
+    expect(out?.record.prices).toBeUndefined();
     expect(state.result.analysis.category).toBe('beanie');
   });
   it('survives a record with nothing in it, and skips one with no id', () => {

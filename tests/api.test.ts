@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { readEvents } from '@/lib/sse';
 import { makeAnalysis } from './fixtures';
 
 const CODE = 'purple-bear-1997';
@@ -28,22 +29,44 @@ async function unlock(code: string, address = '1.1.1.1') {
 const IMAGE = { mediaType: 'image/jpeg', data: 'A'.repeat(200) };
 const fetchMock = vi.fn<typeof fetch>();
 
-/** What the xAI Responses API returns, in the shape its official SDK parses. */
-function xaiReply(analysis: unknown, opened: string[] = []) {
-  return Response.json({
-    object: 'response',
-    status: 'completed',
-    output: [
-      { type: 'web_search_call', id: 'w', status: 'completed', action: { type: 'search', query: 'q', sources: opened.map((url) => ({ type: 'url', url })) } },
-      { type: 'reasoning', id: 'r', status: 'completed', summary: [] },
-      { type: 'message', id: 'm', role: 'assistant', status: 'completed', content: [{ type: 'output_text', text: typeof analysis === 'string' ? analysis : JSON.stringify(analysis), annotations: [] }] },
-    ],
-    usage: { input_tokens: 1, output_tokens: 1, cost_in_usd_ticks: 520_000_000 },
+type Item = Record<string, unknown>;
+const message = (value: unknown, phase?: string): Item => ({
+  type: 'message', id: `m-${phase}`, role: 'assistant', status: 'completed', ...(phase && { phase }),
+  content: [{ type: 'output_text', text: typeof value === 'string' ? value : JSON.stringify(value), annotations: [] }],
+});
+const search = (action: Item): Item => ({ type: 'web_search_call', id: 'w', status: 'completed', action });
+
+/** An xAI Responses stream, with the events its official SDK parses. */
+function xaiStream(output: Item[], ending?: Item) {
+  const events: Item[] = [{ type: 'response.created', response: { object: 'response', output: [] } }];
+  output.forEach((item, i) => {
+    events.push({ type: 'response.output_item.added', output_index: i, item: item.type === 'message' ? { ...item, content: [] } : item });
+    if (item.type === 'message') {
+      const text = (item.content as { text: string }[])[0].text;
+      for (let at = 0; at < text.length; at += 25) {
+        events.push({ type: 'response.output_text.delta', item_id: String(item.id), output_index: i, content_index: 0, delta: text.slice(at, at + 25) });
+      }
+    }
+    events.push({ type: 'response.output_item.done', output_index: i, item });
   });
+  events.push(ending ?? {
+    type: 'response.completed',
+    response: { object: 'response', status: 'completed', output, usage: { input_tokens: 1, output_tokens: 1, cost_in_usd_ticks: 520_000_000 } },
+  });
+  return new Response(events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(''), { headers: { 'content-type': 'text/event-stream' } });
 }
 
-async function call(body: unknown, init: { path?: 'analyze' | 'enhance-backgrounds'; type?: string } = {}) {
-  const { POST } = init.path === 'enhance-backgrounds' ? await import('@/app/api/enhance-backgrounds/route') : await import('@/app/api/analyze/route');
+const ROUTES = {
+  analyze: () => import('@/app/api/analyze/route'),
+  prices: () => import('@/app/api/prices/route'),
+  'enhance-backgrounds': () => import('@/app/api/enhance-backgrounds/route'),
+};
+type Path = keyof typeof ROUTES;
+type Reply = { status: number; json: Record<string, never>; news: Record<string, unknown>[] };
+
+/** Calls a route. For a stream, `json` is its last event and `news` is everything before it. */
+async function call(body: unknown, init: { path?: Path; type?: string } = {}): Promise<Reply> {
+  const { POST } = await ROUTES[init.path ?? 'analyze']();
   const res = await POST(
     new Request('http://t.test/api', {
       method: 'POST',
@@ -51,7 +74,12 @@ async function call(body: unknown, init: { path?: 'analyze' | 'enhance-backgroun
       body: typeof body === 'string' ? body : JSON.stringify(body),
     })
   );
-  return { status: res.status, json: await res.json() };
+  if (!res.headers.get('content-type')?.includes('event-stream') || !res.body) {
+    return { status: res.status, json: await res.json(), news: [] };
+  }
+  const events: Record<string, never>[] = [];
+  for await (const e of readEvents(res.body)) events.push(e as Record<string, never>);
+  return { status: res.status, json: events.at(-1) ?? {}, news: events.slice(0, -1) };
 }
 const sent = (i: number) => JSON.parse(String(fetchMock.mock.calls[i][1]?.body));
 
@@ -63,11 +91,12 @@ beforeEach(async () => {
   fetchMock.mockReset();
   vi.stubGlobal('fetch', fetchMock);
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  vi.spyOn(console, 'log').mockImplementation(() => undefined);
   await unlock(CODE);
 });
 
 describe('who can spend money', () => {
-  it.each(['analyze', 'enhance-backgrounds'] as const)('%s turns away a locked caller before calling xAI', async (path) => {
+  it.each(['analyze', 'prices', 'enhance-backgrounds'] as const)('%s turns away a locked caller before calling xAI', async (path) => {
     jar.clear();
     const { status, json } = await call({ images: [IMAGE] }, { path });
     expect([status, json.code]).toEqual([401, 'locked']);
@@ -120,7 +149,7 @@ describe('who can spend money', () => {
     expect(statuses[2]).toBe(429);
   });
   it('stops a runaway loop', async () => {
-    fetchMock.mockImplementation(async () => xaiReply(makeAnalysis()));
+    fetchMock.mockImplementation(async () => xaiStream([message(makeAnalysis())]));
     const codes = [];
     for (let i = 0; i < 13; i++) codes.push((await call({ images: [IMAGE] })).status);
     expect(codes.slice(0, 12).every((c) => c === 200)).toBe(true);
@@ -128,7 +157,7 @@ describe('who can spend money', () => {
   });
   it('honors the daily limit', async () => {
     vi.stubEnv('SCANS_PER_DAY', '1');
-    fetchMock.mockImplementation(async () => xaiReply(makeAnalysis()));
+    fetchMock.mockImplementation(async () => xaiStream([message(makeAnalysis())]));
     expect((await call({ images: [IMAGE] })).status).toBe(200);
     expect((await call({ images: [IMAGE] })).status).toBe(429);
   });
@@ -152,39 +181,43 @@ describe('bad input', () => {
 });
 
 describe('a scan', () => {
-  it('turns search on, asks for the schema, and does not store photos at xAI', async () => {
-    fetchMock.mockResolvedValue(xaiReply(makeAnalysis()));
+  it('asks for the schema, thinks at the low setting, and does not store photos at xAI', async () => {
+    fetchMock.mockResolvedValue(xaiStream([message(makeAnalysis())]));
     const { json } = await call({ images: [IMAGE, IMAGE], note: 'plays clean' });
     const body = sent(0);
-    expect(body).toMatchObject({ model: 'grok-4.7', store: false, tools: [{ type: 'web_search' }] });
+    expect(body).toMatchObject({ model: 'grok-4.7', stream: true, store: false, reasoning: { effort: 'low' } });
+    expect(body.tools).toBeUndefined();
     expect(body.text.format).toMatchObject({ type: 'json_schema', strict: true });
     expect(body.text.format.schema.additionalProperties).toBe(false);
     expect(body.input[1].content.filter((c: { type: string }) => c.type === 'input_image')).toHaveLength(2);
-    expect(json).toMatchObject({ searched: true, costUsd: 0.052 });
+    expect(json).toMatchObject({ type: 'done', result: { model: 'grok-4.7', costUsd: 0.052 } });
   });
 
-  it('marks a comp as unsourced when its page was never opened', async () => {
-    const comp = (url: string) => ({ title: 'x', price: 900, kind: 'sold' as const, source: 's', url, date: null });
-    fetchMock.mockResolvedValue(
-      xaiReply(makeAnalysis({ comps: [comp('https://worthpoint.com/item/real'), comp('https://worthpoint.com/item/made-up')] }), ['https://www.worthpoint.com/item/real'])
-    );
-    const { json } = await call({ images: [IMAGE] });
-    expect(json.analysis.comps.map((c: { sourced: boolean }) => c.sourced)).toEqual([true, false]);
+  it('names the item before the listing is written', async () => {
+    fetchMock.mockResolvedValue(xaiStream([message(makeAnalysis())]));
+    const { news } = await call({ images: [IMAGE] });
+    expect(news.map((n) => n.type)).toEqual(['looking', 'identified']);
+    expect(news[1].item).toMatchObject({ identification: { name: 'Ty Princess the Bear' }, category: 'beanie', searchQuery: 'Ty Beanie Baby Princess Bear 1997 PVC' });
   });
 
   it.each([
-    ['a server error', async () => new Response('boom', { status: 500 })],
-    ['cut-off JSON', async () => xaiReply('{"identification":')],
-    ['the wrong shape', async () => xaiReply({ hello: 'world' })],
-    ['a dropped connection', async () => { throw new TypeError('fetch failed'); }],
-  ])('falls back without search after %s, and says so', async (_name, first) => {
-    const fake = { title: 'x', price: 900, kind: 'sold' as const, source: 's', url: 'https://a.test/b', date: null };
-    fetchMock.mockImplementationOnce(first).mockResolvedValueOnce(xaiReply(makeAnalysis({ comps: [fake] })));
-    const { status, json } = await call({ images: [IMAGE] });
-    expect(status).toBe(200);
-    expect(json.searched).toBe(false);
-    expect(json.analysis.comps).toEqual([]);
-    expect(sent(1).tools).toBeUndefined();
+    ['a server error twice', async () => new Response('boom', { status: 500 }), 'provider_error'],
+    ['cut-off JSON', async () => xaiStream([message('{"identification":')]), 'provider_error'],
+    ['the wrong shape', async () => xaiStream([message({ hello: 'world' })]), 'provider_error'],
+    ['nothing at all', async () => xaiStream([]), 'provider_error'],
+    ['a failure partway', async () => xaiStream([], { type: 'response.failed', response: { error: { message: 'overloaded' } } }), 'provider_error'],
+    ['a dropped connection', async () => { throw new TypeError('fetch failed'); }, 'provider_error'],
+    ['silence', async () => { throw new DOMException('too slow', 'TimeoutError'); }, 'timeout'],
+  ])('reports %s as the last event', async (_name, reply, code) => {
+    fetchMock.mockImplementation(reply);
+    const { json } = await call({ images: [IMAGE] });
+    expect(json).toMatchObject({ type: 'error', code });
+    expect(json.error).not.toMatch(/boom|overloaded|fetch failed/);
+  });
+
+  it('tries once more when xAI is overloaded', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('', { status: 503 })).mockResolvedValueOnce(xaiStream([message(makeAnalysis())]));
+    expect((await call({ images: [IMAGE] })).json.type).toBe('done');
   });
 
   it('does not pay for a second try when the key is bad or the account is limited', async () => {
@@ -193,14 +226,86 @@ describe('a scan', () => {
     expect(denied.json.code).toBe('not_configured');
     expect(JSON.stringify(denied.json)).not.toContain('secret');
     fetchMock.mockResolvedValueOnce(new Response('', { status: 429 }));
-    expect((await call({ images: [IMAGE] })).status).toBe(503);
+    expect((await call({ images: [IMAGE] })).json.code).toBe('provider_busy');
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops paying when the phone hangs up', async () => {
+    let signal: AbortSignal | undefined;
+    fetchMock.mockImplementation(async (_url, init) => {
+      signal = init?.signal ?? undefined;
+      return new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('data: {"type":"response.created"}\n\n')); } }));
+    });
+    const { POST } = await ROUTES.analyze();
+    const res = await POST(new Request('http://t.test/api', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ images: [IMAGE] }) }));
+    const reader = res.body!.getReader();
+    await reader.read();
+    await reader.cancel();
+    expect(signal?.aborted).toBe(true);
   });
 });
 
-it('edits one photo and returns the image itself, not a link that expires', async () => {
+describe('a price search', () => {
+  const { identification, category, searchQuery } = makeAnalysis();
+  const ITEM = { identification, category, searchQuery };
+  const comp = (url: string) => ({ title: 'x', price: 900, kind: 'sold' as const, source: 's', url, date: null });
+  const prices = (body: unknown = ITEM) => call(body, { path: 'prices' });
+
+  it('is not thrown off by narration, which once made a good answer unreadable', async () => {
+    fetchMock.mockResolvedValue(
+      xaiStream([
+        message("I'll search for recent sales of this bear.", 'commentary'),
+        search({ type: 'search', query: 'princess bear 1997 sold', sources: [{ type: 'url', url: 'https://worthpoint.com/item/real' }] }),
+        message('Let me open that page.', 'commentary'),
+        message({ comps: [comp('https://worthpoint.com/item/real')] }, 'final_answer'),
+        message('', 'final_answer'),
+      ])
+    );
+    const { json } = await prices();
+    expect(json).toMatchObject({ type: 'done', result: { comps: [{ price: 900, sourced: true }] } });
+  });
+
+  it('reads the answer when messages carry no labels', async () => {
+    fetchMock.mockResolvedValue(xaiStream([{ ...message('Searching now.'), id: 'm1' }, { ...message({ comps: [] }), id: 'm2' }]));
+    expect((await prices()).json).toMatchObject({ type: 'done', result: { comps: [] } });
+  });
+
+  it('says what it is searching and reading', async () => {
+    fetchMock.mockResolvedValue(
+      xaiStream([search({ type: 'search', query: 'princess bear sold' }), search({ type: 'open_page', url: 'https://www.worthpoint.com/item/1' }), message({ comps: [] })])
+    );
+    const { news } = await prices();
+    expect(news).toContainEqual({ type: 'searching', query: 'princess bear sold' });
+    expect(news).toContainEqual({ type: 'reading', site: 'worthpoint.com' });
+  });
+
+  it('marks a price as unsourced when its page was never opened', async () => {
+    fetchMock.mockResolvedValue(
+      xaiStream([search({ type: 'open_page', url: 'https://www.worthpoint.com/item/real' }), message({ comps: [comp('https://worthpoint.com/item/real'), comp('https://worthpoint.com/item/made-up')] })])
+    );
+    const { json } = await prices();
+    const { comps } = json.result as { comps: { sourced: boolean }[] };
+    expect(comps.map((c) => c.sourced)).toEqual([true, false]);
+  });
+
+  it('sends words, not photos, and caps the rounds of searching', async () => {
+    fetchMock.mockResolvedValue(xaiStream([message({ comps: [] })]));
+    await prices({ ...ITEM, note: 'creased tag' });
+    expect(sent(0)).toMatchObject({ tools: [{ type: 'web_search' }], max_turns: expect.any(Number) });
+    expect(JSON.stringify(sent(0).input)).toContain('creased tag');
+    expect(JSON.stringify(sent(0).input)).not.toContain('input_image');
+  });
+
+  it('rejects a request with no item', async () => {
+    expect((await prices({ searchQuery: 'x' })).status).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+it('edits one photo, shows the model the others, and returns the image itself', async () => {
   fetchMock.mockResolvedValue(Response.json({ data: [{ b64_json: 'abcd' }], usage: { cost_in_usd_ticks: 5e8 } }));
-  const { json } = await call({ image: IMAGE, itemName: 'Bear' }, { path: 'enhance-backgrounds' });
+  const { json } = await call({ images: [IMAGE, IMAGE], itemName: 'Bear' }, { path: 'enhance-backgrounds' });
   expect(json).toEqual({ image: 'abcd', costUsd: 0.05 });
   expect(sent(0)).toMatchObject({ n: 1, response_format: 'b64_json' });
+  expect(sent(0).images).toHaveLength(2);
 });
