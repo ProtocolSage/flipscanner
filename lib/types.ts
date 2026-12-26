@@ -1,168 +1,122 @@
-// ============================================================================
-// FlipScanner schema
-// ============================================================================
-// Two modes:
-//   - "sourcing":  user supplied an asking price → app emits BUY/PASS/MAYBE
-//   - "inventory": no asking price → app emits listing-ready output, no verdict
-// ============================================================================
-
-export type ScanMode = 'sourcing' | 'inventory';
-export type VerdictAction = 'BUY' | 'PASS' | 'MAYBE';
-export type ListingStrategy = 'aggressive' | 'balanced' | 'quick';
-export type ListingFormat = 'auction' | 'buy_it_now' | 'bin_with_offers';
-export type CompType = 'sold' | 'asking' | 'reference';
-
-export type EbayCondition =
-  | 'New'
-  | 'New with tags'
-  | 'New without tags'
-  | 'New with defects'
-  | 'Open box'
-  | 'Used'
-  | 'Pre-owned'
-  | 'Very Good'
-  | 'Good'
-  | 'Acceptable'
-  | 'For parts or not working';
-
-// ---------- Analysis pieces -------------------------------------------------
-
-export interface Identification {
-  name: string;
-  year: string;
-  maker: string;
-  variant: string;
-  confidence: number;
-}
-
-export interface MarketData {
-  avgSold: number;
-  median: number;
-  low: number;
-  high: number;
-  sampleSize: number;
-  soldCount: number;
-  askingCount: number;
-  timeframe: string;
-}
-
-export interface ConditionAssessment {
-  observed: string;
-  notes: string[];
-  valueImpact: string;
-}
-
-export interface Comp {
-  title: string;
-  price: number;
-  source: string;
-  type: CompType;
-  date?: string;
-  url?: string;
-}
-
-// ---------- eBay listing ----------------------------------------------------
-
-export interface EbayListingPricing {
-  aggressive: number;
-  balanced: number;
-  quick: number;
-  recommended: number;
-  recommendedStrategy: ListingStrategy;
-}
-
-export interface EbayListingFormatRecommendation {
-  type: ListingFormat;
-  reasoning: string;
-  duration: string;
-  acceptOffers: boolean;
-  startingBid?: number;
-}
-
-export interface EbayItemSpecific {
-  name: string;
-  value: string;
-}
-
-export interface EbayShipping {
-  weightOz: number;
-  suggestedService: string;
-  estimatedCost: number;
-  notes: string;
-}
-
-export interface EbayListing {
-  title: string;
-  categoryPath: string;
-  categoryLeaf: string;
-  pricing: EbayListingPricing;
-  format: EbayListingFormatRecommendation;
-  condition: {
-    ebayGrade: EbayCondition;
-    description: string;
-  };
-  itemSpecifics: EbayItemSpecific[];
-  description: string;
-  shipping: EbayShipping;
-}
-
-// ---------- Verdict (sourcing only) -----------------------------------------
-
-export interface Verdict {
-  action: VerdictAction;
-  targetBuyPrice: number;
-  expectedProfit: number;
-  reasoning: string;
-  risks: string[];
-}
-
-// ---------- Full result -----------------------------------------------------
-
-export interface GrokAnalysis {
-  identification: Identification;
-  market: MarketData;
-  condition: ConditionAssessment;
-  comps: Comp[];
-  verdict: Verdict | null;
-  listing: EbayListing;
-  tips: string[];
-}
-
-export interface AnalyzeResponse extends GrokAnalysis {
-  id: number;
-  timestamp: string;
-  mode: ScanMode;
-  askingPrice: number | null;
-  citations: string[];
-  model: string;
-  enhancedImages: string[];
-}
-
-export interface ScanResult extends AnalyzeResponse {
-  thumbnails: string[];
-}
-
-// ---------- Request shapes --------------------------------------------------
-
-export interface AnalyzeRequestImage {
-  data: string;
-  mediaType: string;
-}
+import type { Analysis, CategoryId, EbayCondition, Identified } from './analysis';
+import type { Comp } from './evidence';
 
 export interface AnalyzeRequest {
-  images: AnalyzeRequestImage[];
-  askingPrice: string;
-  categoryHint: string;
-  conditionHint: string;
-  enableBackgroundEnhancer?: boolean;
-  backgroundSuggestion?: string;
+  images: { data: string; mediaType: string }[];
+  categoryHint?: CategoryId;
+  conditionHint?: string;
+  note?: string;
+  /** Use the careful model. Slower, for items the quick one wasn't sure of. */
+  closer?: boolean;
 }
 
-// ---------- Client-only -----------------------------------------------------
+/** The item is already named, so the price search needs words, not photos. */
+export interface PriceRequest extends Identified {
+  conditionHint?: string;
+  note?: string;
+}
 
-export interface ImageSlot {
+export interface ScanResult {
+  analysis: Analysis;
+  model: string;
+  closer?: boolean;
+  costUsd: number | null;
+}
+
+export interface PriceResult {
+  comps: Comp[];
+  costUsd: number | null;
+}
+
+export type ApiErrorCode =
+  | 'locked'
+  | 'wrong_code'
+  | 'rate_limited'
+  | 'bad_request'
+  | 'not_configured'
+  | 'provider_busy'
+  | 'provider_error'
+  | 'timeout';
+
+export interface ApiError {
+  code: ApiErrorCode;
+  error: string;
+}
+
+/** News from a scan while it runs. */
+export type ScanNews = { type: 'looking' } | { type: 'identified'; item: Identified };
+export type PriceNews = { type: 'searching'; query: string } | { type: 'reading'; site: string };
+
+/** Everything a route can send: news, then exactly one ending. */
+export type StreamEvent<News, Result> =
+  | News
+  | { type: 'done'; result: Result }
+  | ({ type: 'error' } & ApiError);
+
+export interface ScanRequest {
+  askingPrice: number | null;
+  categoryHint: CategoryId | null;
+  conditionHint: string | null;
+  note: string;
+}
+
+export interface ListingDraft {
+  title: string;
+  description: string;
+  condition: EbayCondition;
+  price: number;
+}
+
+export interface ReadyState {
+  status: 'ready';
+  result: ScanResult;
+  draft: ListingDraft;
+}
+
+export type ScanState =
+  | { status: 'queued'; closer?: boolean }
+  /** `name` appears as soon as the item is identified, before the listing is written. */
+  | { status: 'scanning'; startedAt: number; name?: string }
+  | { status: 'failed'; message: string }
+  | ReadyState;
+
+/** Runs on its own, so a slow search never holds up the item. */
+export type PriceCheck =
+  | { status: 'checking'; startedAt: number }
+  | { status: 'done'; result: PriceResult }
+  | { status: 'failed'; message: string };
+
+export interface ScanRecord {
   id: string;
-  data: string;
-  mediaType: string;
-  preview: string;
+  createdAt: number;
+  /** Small image for lists. Full photos are stored apart, see PhotoSet. */
+  thumb: Blob | null;
+  request: ScanRequest;
+  /** Sold prices the user read on eBay themselves. */
+  soldPrices: number[];
+  listed: boolean;
+  /** True for records made before prices were checked against sources. */
+  legacy?: boolean;
+  state: ScanState;
+  /** Missing until the item is named, and on items from the first version. */
+  prices?: PriceCheck;
+  /** The finished result, held while a rescan runs so a failure can't lose it. */
+  previous?: { state: ReadyState; prices?: PriceCheck };
+  rescanError?: string;
 }
+
+/** Stored apart from the record so lists stay fast with hundreds of items. */
+export interface PhotoSet {
+  id: string;
+  originals: Blob[];
+  /** AI-edited copies. Kept apart so they are never mistaken for real photos. */
+  edited: Blob[];
+}
+
+export type ReadyScan = ScanRecord & { state: ReadyState };
+
+export const isReady = (s: ScanRecord): s is ReadyScan => s.state.status === 'ready';
+
+/** Still spending time or money: worth keeping the screen on for. */
+export const isWorking = (s: ScanRecord): boolean =>
+  s.state.status === 'queued' || s.state.status === 'scanning' || s.prices?.status === 'checking';

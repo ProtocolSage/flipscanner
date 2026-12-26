@@ -1,92 +1,29 @@
 import { NextResponse } from 'next/server';
-import type { AnalyzeRequestImage } from '@/lib/types';
+import { serverConfig } from '@/lib/server/config';
+import { UserFacingError, errorResponse } from '@/lib/server/errors';
+import { replaceBackground } from '@/lib/server/photo-edit';
+import { PER_DAY, PER_MINUTE, createLimiter } from '@/lib/server/rate-limit';
+import { editRequestSchema, readBody } from '@/lib/server/request';
+import { requireSession } from '@/lib/server/session';
 
 export const runtime = 'nodejs';
-export const maxDuration = 60;
+export const maxDuration = 90;
 
-const XAI_IMAGINE_ENDPOINT = 'https://api.x.ai/v1/images/edits';
-const ENABLE_BACKGROUND_ENHANCER = true;
-
-interface EnhanceBackgroundsRequest {
-  image: AnalyzeRequestImage;
-  itemName?: string;
-  backgroundSuggestion?: string;
-}
+const allow = createLimiter();
 
 export async function POST(req: Request) {
-  if (!ENABLE_BACKGROUND_ENHANCER) {
-    return NextResponse.json({ enhancedImages: [] });
-  }
-
-  const apiKey = process.env.XAI_API_KEY;
-  if (!apiKey) {
-    return NextResponse.json(
-      { error: 'XAI_API_KEY not configured on the server' },
-      { status: 500 }
-    );
-  }
-
-  let body: EnhanceBackgroundsRequest;
   try {
-    body = (await req.json()) as EnhanceBackgroundsRequest;
-  } catch {
-    return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
-  }
-
-  const image = body.image;
-  if (!image?.data || !image?.mediaType) {
-    return NextResponse.json({ error: 'A single source image is required' }, { status: 400 });
-  }
-
-  const itemName = (body.itemName || 'this collectible item').trim();
-  const userSuggestion = (body.backgroundSuggestion || '').trim();
-  const basePrompt =
-    'Replace ONLY the background. Keep the item itself completely unchanged — ' +
-    'exact appearance, lighting, shadows, angle, and details. ' +
-    'Create a clean, professional, highly sellable eBay-style product photo with natural lighting.';
-
-  const fullPrompt = userSuggestion
-    ? `${basePrompt} User requested: ${userSuggestion}`
-    : `${basePrompt} For a ${itemName}, use an appropriate subtle and attractive background ` +
-      'such as light wood table, clean studio, soft neutral setting, or collector shelf. ' +
-      'Prefer clean and light backgrounds unless the item strongly suggests otherwise. ' +
-      'Photorealistic product photography.';
-
-  const editBody = {
-    model: 'grok-imagine-image',
-    prompt: fullPrompt,
-    image: {
-      url: `data:${image.mediaType};base64,${image.data}`,
-    },
-    n: 2,
-  };
-
-  try {
-    const imagineRes = await fetch(XAI_IMAGINE_ENDPOINT, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(editBody),
-    });
-
-    if (!imagineRes.ok) {
-      const errorBody = await imagineRes.text().catch(() => '');
-      console.error('Grok Imagine edit failed:', errorBody);
-      return NextResponse.json({ enhancedImages: [] });
+    const session = await requireSession();
+    const body = await readBody(req, editRequestSchema);
+    // The daily cap is shared, because entering the code again starts a new session.
+    const allowed =
+      allow(session, [{ windowMs: PER_MINUTE, max: 6 }]) &&
+      allow('everyone', [{ windowMs: PER_DAY, max: serverConfig().editsPerDay }]);
+    if (!allowed) {
+      throw new UserFacingError('rate_limited', 'Too many photo edits. Wait a minute, then try again.');
     }
-
-    const imagineData = await imagineRes.json();
-    const enhancedImages = (
-      (imagineData.data || []) as Array<{ url?: string; image_url?: string }>
-    )
-      .map((item) => item.url || item.image_url || '')
-      .filter(Boolean);
-
-    return NextResponse.json({ enhancedImages });
-  } catch (err) {
-    console.error('Grok Imagine background enhancer error:', err);
-    return NextResponse.json({ enhancedImages: [] });
+    return NextResponse.json(await replaceBackground(body.images, body.itemName));
+  } catch (e) {
+    return errorResponse(e);
   }
 }
