@@ -63,10 +63,12 @@ function agrees(fact: (typeof FACTS)[number], known: string, page: string, title
     const [ours, theirs] = [yearRange(known), yearRange(page)];
     return !ours || !theirs || (theirs[0] <= ours[1] && ours[0] <= theirs[1]);
   }
-  const seen = [...words(title), ...words(page)];
-  if (fact === 'color' || fact === 'material') return sameStuff(words(known), seen);
-  // Every word has to match, or "1st edition" would agree with "2nd edition".
-  return words(known).every((w) => seen.includes(w));
+  const [ours, theirs, titled] = [words(known), words(page), words(title)];
+  if (fact === 'color' || fact === 'material') return sameStuff(ours, [...titled, ...theirs]);
+  const within = (a: string[], b: string[]) => a.every((w) => b.includes(w));
+  // A title can settle who made it, but not which version. A promo copy carries
+  // the same number as the regular one.
+  return within(ours, theirs) || within(theirs, ours) || (fact === 'maker' && within(ours, titled));
 }
 
 /** Host + path, so tracking params, hashes and www. don't break a match. */

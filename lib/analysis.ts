@@ -68,10 +68,11 @@ export const analysisWireSchema = z.object({
   }),
   category: z.enum(CATEGORY_IDS),
   searchQuery: z.string(),
+  // Flaws come first, so the summary and grade follow from what was seen.
   condition: z.object({
-    ebayGrade: z.enum(EBAY_CONDITIONS),
-    summary: z.string(),
     flaws: z.array(z.string()),
+    summary: z.string(),
+    ebayGrade: z.enum(EBAY_CONDITIONS),
   }),
   estimate: z.object({ low: z.number(), high: z.number(), reasoning: z.string() }),
   listing: z.object({

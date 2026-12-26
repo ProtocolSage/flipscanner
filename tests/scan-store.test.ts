@@ -31,7 +31,7 @@ function memoryStorage(initial: ScanRecord[] = []) {
 interface Call<R> { resolve: (r: R) => void; reject: (e: Error) => void; signal: AbortSignal }
 const NAMED = (({ identification, category, searchQuery }) => ({ identification, category, searchQuery }))(makeAnalysis());
 
-function setup(initial: ScanRecord[] = [], storage = memoryStorage(initial), thumbnail = async (_photo: Blob) => SMALL) {
+function setup(initial: ScanRecord[] = [], storage = memoryStorage(initial), thumbnail: (photo: Blob) => Promise<Blob> = async () => SMALL) {
   const calls: (Call<ScanResult> & { body: AnalyzeRequest; news: (n: ScanNews) => void })[] = [];
   const priceCalls: (Call<PriceResult> & { body: PriceRequest })[] = [];
   const store = new ScanStore({
@@ -64,7 +64,7 @@ describe('ScanStore', () => {
   });
 
   it('starts scanning before the small picture is ready, and survives one that fails', async () => {
-    let finish = (_: Blob) => {};
+    let finish: (small: Blob) => void = () => undefined;
     const slow = setup([], undefined, () => new Promise<Blob>((resolve) => (finish = resolve)));
     const source = photo();
     void slow.store.add([source], REQUEST);

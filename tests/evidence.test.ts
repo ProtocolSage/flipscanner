@@ -58,11 +58,14 @@ describe('differenceFrom', () => {
     expect(differs({ in: 'color', page: ' ' })).toBe('');
     expect(differenceFrom(ITEM, { title: 't', differs: null })).toBe('');
   });
-  it('needs every word of an edition to match, but only one of a color', () => {
-    const card = { ...ITEM, variant: '1st edition', color: 'dark gray' };
-    expect(differs({ in: 'variant', page: '2nd edition' }, 'Card 2nd Edition', card)).toBe('2nd edition, not 1st edition');
-    expect(differs({ in: 'variant', page: 'first' }, 'Card 1st Edition holo', card)).toBe('');
-    expect(differs({ in: 'color', page: 'gray' }, 't', card)).toBe('');
+  it('trusts the page title about the maker, but not about the version', () => {
+    const record = { ...ITEM, maker: 'Simon & Garfunkel', variant: 'Columbia 4-43396', color: 'black', material: 'vinyl' };
+    const title = 'Simon & Garfunkel Sounds of Silence Columbia 4-43396 Promo';
+    expect(differs({ in: 'maker', page: 'Columbia Records' }, title, record)).toBe('');
+    expect(differs({ in: 'variant', page: 'promo' }, title, record)).toBe('promo, not Columbia 4-43396');
+    expect(differs({ in: 'variant', page: '4-43396' }, title, record)).toBe('');
+    expect(differs({ in: 'color', page: 'red' }, 'Sounds of Silence Red Wax', record)).toBe('red, not black');
+    expect(differs({ in: 'variant', page: '2nd edition' }, 't', { ...ITEM, variant: '1st edition' })).toBe('2nd edition, not 1st edition');
   });
   it('compares years as ranges', () => {
     const from = (year: string, page: string) => differs({ in: 'year', page }, 't', { ...ITEM, year });

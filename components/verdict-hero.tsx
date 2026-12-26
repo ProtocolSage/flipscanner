@@ -19,7 +19,7 @@ function basisText({ basis, count }: Valuation): string {
     case 'web-sales':
       return `From ${n('sale', 'sales')} found online`;
     case 'web-prices':
-      return `From ${n('asking price', 'asking prices')}, not sales`;
+      return `From ${n('online price', 'online prices')}, not sales`;
     case 'estimate':
       return 'A guess, until real prices are found';
   }
