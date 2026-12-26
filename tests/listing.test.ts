@@ -30,7 +30,7 @@ it('repairs swapped, negative and non-finite numbers', () => {
   );
   expect(a.estimate).toMatchObject({ low: 5, high: 20 });
   expect(a.identification).toMatchObject({ name: 'Unidentified item', confidence: 100 });
-  const comp = { title: 'x', kind: 'sold' as const, source: '', url: null, date: null };
+  const comp = { title: 'x', kind: 'sold' as const, match: 'same' as const, source: '', url: null, date: null };
   expect(normalizeComps([-5, 0, NaN, 9.999].map((price) => ({ ...comp, price }))).map((c) => c.price)).toEqual([10]);
 });
 

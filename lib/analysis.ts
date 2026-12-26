@@ -44,6 +44,7 @@ const compSchema = z.object({
   title: z.string(),
   price: z.number(),
   kind: z.enum(['sold', 'asking', 'guide']),
+  match: z.enum(['same', 'similar']),
   source: z.string(),
   url: z.string().nullable(),
   date: z.string().nullable(),

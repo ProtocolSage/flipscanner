@@ -12,6 +12,8 @@ export type VerdictAction = 'BUY' | 'MAYBE' | 'PASS';
 export interface Valuation {
   basis: PriceBasis;
   count: number;
+  /** False when every price is for a lookalike, not for this item. */
+  sameItem: boolean;
   low: number;
   high: number;
   prices: Record<Strategy, number>;
@@ -70,8 +72,11 @@ export function roundPrice(n: number): number {
   return n < 10 ? Math.max(0.5, Math.round(n * 2) / 2) : Math.round(n);
 }
 
-function fromPrices(basis: PriceBasis, values: number[]): Valuation {
-  const s = [...values].sort((a, b) => a - b);
+function fromPrices(
+  basis: PriceBasis,
+  { prices, sameItem }: { prices: number[]; sameItem: boolean }
+): Valuation {
+  const s = [...prices].sort((a, b) => a - b);
   const mid = median(s);
   // With a handful of prices the top one is the ceiling. With more, the upper
   // quarter ignores a single freak sale.
@@ -79,6 +84,7 @@ function fromPrices(basis: PriceBasis, values: number[]): Valuation {
   return {
     basis,
     count: s.length,
+    sameItem,
     low: s[0],
     high: s[s.length - 1],
     prices: {
@@ -89,22 +95,29 @@ function fromPrices(basis: PriceBasis, values: number[]): Valuation {
   };
 }
 
+/** Lookalikes only count when no price for the item itself was found. */
+function closest(comps: Comp[]): { prices: number[]; sameItem: boolean } {
+  const same = comps.filter((c) => c.match === 'same');
+  return { prices: (same.length > 0 ? same : comps).map((c) => c.price), sameItem: same.length > 0 };
+}
+
 /** Uses only the strongest kind of evidence available; never blends kinds. */
 export function valueItem(
   comps: Comp[],
   soldPrices: number[],
   estimate: Analysis['estimate']
 ): Valuation {
-  if (soldPrices.length > 0) return fromPrices('your-sales', soldPrices);
+  if (soldPrices.length > 0) return fromPrices('your-sales', { prices: soldPrices, sameItem: true });
   const sourced = comps.filter((c) => c.sourced);
-  const sold = sourced.filter((c) => c.kind === 'sold').map((c) => c.price);
-  if (sold.length > 0) return fromPrices('web-sales', sold);
-  if (sourced.length > 0) return fromPrices('web-prices', sourced.map((c) => c.price));
+  const sold = sourced.filter((c) => c.kind === 'sold');
+  if (sold.length > 0) return fromPrices('web-sales', closest(sold));
+  if (sourced.length > 0) return fromPrices('web-prices', closest(sourced));
   const { low, high } = estimate;
   const mid = (low + high) / 2;
   return {
     basis: 'estimate',
     count: 0,
+    sameItem: false,
     low,
     high,
     prices: { quick: roundPrice(low), fair: roundPrice(mid), high: roundPrice(high) },
@@ -150,8 +163,11 @@ export function judgeBuy(
   if (action === 'BUY') {
     // Prices the user typed in come from listings they matched by eye, so they
     // count even when the model isn't sure what the item is.
-    if (valuation.basis === 'web-sales') heldBack = confidence < MIN_CONFIDENCE ? 'unsure' : null;
-    else if (valuation.basis !== 'your-sales') heldBack = 'unproven';
+    if (valuation.basis === 'web-sales') {
+      heldBack = confidence < MIN_CONFIDENCE || !valuation.sameItem ? 'unsure' : null;
+    } else if (valuation.basis !== 'your-sales') {
+      heldBack = 'unproven';
+    }
   }
   return { action: heldBack ? 'MAYBE' : action, maxBuy, expectedProfit, heldBack };
 }

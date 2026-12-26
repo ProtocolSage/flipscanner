@@ -234,7 +234,8 @@ function Keep({ price, cost, shipping, category, valuation, onPrice, onCost }: {
 function Found({ scan, progress }: { scan: ReadyScan; progress: Progress | undefined }) {
   const { prices } = scan;
   const all = prices?.status === 'done' ? prices.result.comps : [];
-  const comps = all.filter((c) => c.sourced);
+  // The item itself first, then lookalikes.
+  const comps = all.filter((c) => c.sourced).sort((a, b) => Number(b.match === 'same') - Number(a.match === 'same'));
   const dropped = all.length - comps.length;
 
   return (
@@ -268,7 +269,7 @@ function Found({ scan, progress }: { scan: ReadyScan; progress: Progress | undef
                   <span className="line-clamp-2">{c.title}</span>
                   <span className="mt-1 flex items-center gap-2 text-[15px] text-soft">
                     <span className={`rounded-md px-2 py-0.5 text-[13px] font-semibold ${KIND[c.kind].className}`}>{KIND[c.kind].label}</span>
-                    <span className="truncate">{c.source}{c.date && `, ${c.date}`}</span>
+                    <span className="truncate">{c.source}{c.date && `, ${c.date}`}{c.match === 'similar' && ', similar item'}</span>
                   </span>
                 </span>
                 <span className="font-display text-2xl font-bold">{money(c.price)}</span>

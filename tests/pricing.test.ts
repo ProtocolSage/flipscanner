@@ -3,7 +3,7 @@ import type { Comp } from '@/lib/evidence';
 import { ebayFees, judgeBuy, median, money, parsePrice, profitFor, roundPrice, valueItem } from '@/lib/pricing';
 
 const comp = (price: number, kind: Comp['kind'], sourced = true): Comp => ({
-  title: 't', price, kind, sourced, source: 's', url: 'https://x.test/a', date: null,
+  title: 't', price, kind, match: 'same', sourced, source: 's', url: 'https://x.test/a', date: null,
 });
 const GUESS = { low: 4, high: 10, reasoning: '' };
 
@@ -16,6 +16,13 @@ describe('valueItem', () => {
   it('never mixes asking prices into sales', () => {
     const v = valueItem([comp(20, 'sold'), comp(900, 'asking')], [], GUESS);
     expect(v).toMatchObject({ basis: 'web-sales', count: 1, high: 20 });
+  });
+  it('prices the item itself, not its lookalikes', () => {
+    // A real search: a black sculpture asking $17-21 among gold ones asking $49-70.
+    const gold = [48.95, 59, 70, 58].map((p) => ({ ...comp(p, 'asking'), match: 'similar' as const }));
+    const v = valueItem([...gold, comp(20.99, 'asking'), comp(17, 'asking')], [], GUESS);
+    expect(v).toMatchObject({ basis: 'web-prices', count: 2, sameItem: true, prices: { fair: 19 } });
+    expect(valueItem(gold, [], GUESS)).toMatchObject({ count: 4, sameItem: false });
   });
   it('ignores comps whose page was never opened', () => {
     const v = valueItem([comp(900, 'sold', false)], [], GUESS);
@@ -72,6 +79,8 @@ describe('judgeBuy', () => {
     const web = valueItem([comp(100, 'sold')], [], { low: 0, high: 0, reasoning: '' });
     expect(judgeBuy(1, web, 5, 'beanie', 40)).toMatchObject({ action: 'MAYBE', heldBack: 'unsure' });
     expect(judgeBuy(1, web, 5, 'beanie', 60)).toMatchObject({ action: 'BUY', heldBack: null });
+    const lookalike = valueItem([{ ...comp(100, 'sold'), match: 'similar' }], [], GUESS);
+    expect(judgeBuy(1, lookalike, 5, 'beanie', 95)).toMatchObject({ action: 'MAYBE', heldBack: 'unsure' });
   });
   it('trusts sold prices the user matched by eye, even for an item it is unsure of', () => {
     const mine = valueItem([], [100], { low: 0, high: 0, reasoning: '' });

@@ -31,6 +31,7 @@ export const makeComp = (price: number, patch: Partial<Comp> = {}): Comp => ({
   title: 'Princess the Bear',
   price,
   kind: 'sold',
+  match: 'same',
   source: 'WorthPoint',
   url: `https://worthpoint.com/item/${price}`,
   date: null,

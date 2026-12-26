@@ -248,7 +248,7 @@ describe('a scan', () => {
 describe('a price search', () => {
   const { identification, category, searchQuery } = makeAnalysis();
   const ITEM = { identification, category, searchQuery };
-  const comp = (url: string) => ({ title: 'x', price: 900, kind: 'sold' as const, source: 's', url, date: null });
+  const comp = (url: string) => ({ title: 'x', price: 900, kind: 'sold' as const, match: 'same' as const, source: 's', url, date: null });
   const prices = (body: unknown = ITEM) => call(body, { path: 'prices' });
 
   it('is not thrown off by narration, which once made a good answer unreadable', async () => {
