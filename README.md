@@ -6,12 +6,12 @@ Photograph a secondhand item and get three things: what it is, what it really se
 
 A scan is two requests, and both report what Grok is doing while it works.
 
-1. **What it is.** Grok looks at the photos, names the item and writes the listing. About 9 seconds, half a cent.
-2. **What it's worth.** As soon as the item has a name, a second request searches the web for prices. About 12 seconds, 4 cents. A slow or failed search never holds up the item, and can be run again on its own.
+1. **What it is.** Grok looks at the photos and names the item in 2 to 3 seconds, then writes the listing. 6 to 9 seconds in total, half a cent.
+2. **What it's worth.** As soon as the item has a name, a second request searches the web for prices. 6 to 9 seconds, about 5 cents. A slow or failed search never holds up the item, and can be run again on its own.
 
-"Look closer" repeats the first step with a stronger model. About 20 seconds.
+The two overlap, so real prices are in about 10 seconds after the photos arrive. "Look closer" repeats the first step with a stronger model that thinks first. That takes about 30 seconds.
 
-These times were measured on real scans in December 2026. More rounds of searching took 40 to 57 seconds and found nothing better.
+These times come from real requests in December 2026, on a sculpture, a game console, a camera and a record. The quick model answers without thinking first: thinking made it 2 to 5 times slower and its answers no better. More rounds of searching took 40 to 57 seconds and found nothing better.
 
 ## How prices work
 
@@ -24,11 +24,11 @@ The model supplies evidence. The code does the math (`lib/pricing.ts`). Each pri
 | Asking or guide prices | Live listings and price guides, never mixed with sales |
 | A guess | The model's own range, when nothing was found |
 
-Two rules keep invented numbers out:
+Three rules keep wrong numbers out:
 
 - A price found online counts only if its page is in the list of pages xAI says its search returned (`lib/evidence.ts`). That confirms the page, not the number on it, so each price links to its source.
-- Prices for the item itself beat prices for lookalikes. A gold version doesn't set the price of a black one.
-- The app never says "Buy" on a guess, on asking prices, on lookalikes, or when it is under 60% sure what the item is. Sold prices you typed in always count, because you matched them by eye.
+- Only prices for the same item count. Grok says what rules a page's item out, such as gold when yours is black, and the code checks that against the maker, version, year, color and material the scan recorded. Lookalikes are listed apart, with the difference named.
+- The app never says "Buy" on a guess, on asking prices, or when it is under 60% sure what the item is. Sold prices you typed in always count, because you matched them by eye.
 
 **eBay hides sold listings from signed-out visitors** (since July 2026), so no AI search can read them. "See what sold on eBay" opens that search in your own browser, where you are signed in. Type in two or three prices and everything recalculates.
 
@@ -44,7 +44,7 @@ pnpm dev
 | --- | --- | --- |
 | `XAI_API_KEY` | required | From https://console.x.ai |
 | `ACCESS_CODE` | required | The code people type once per phone. At least 8 characters |
-| `XAI_QUICK_MODEL` | `grok-4.3` | First pass and price searches |
+| `XAI_QUICK_MODEL` | `grok-4.3` | First pass and price searches. Must accept reasoning effort `none` |
 | `XAI_CAREFUL_MODEL` | `grok-4.7` | "Look closer" |
 | `XAI_IMAGE_MODEL` | `grok-imagine-image-2.0` | Used for "Clean background" |
 | `SCANS_PER_DAY`, `PHOTO_EDITS_PER_DAY` | `200`, `40` | For everyone together |

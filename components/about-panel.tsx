@@ -36,12 +36,15 @@ export function AboutPanel({ scan }: { scan: ReadyScan }) {
       <section>
         <h2 className="font-display text-xl font-bold">Condition</h2>
         <p className="mt-2">{condition.summary}</p>
+        {condition.flaws.length === 0 && (
+          <p className="mt-2 text-soft">Grok can miss damage in a photo. Look it over yourself before you list it.</p>
+        )}
       </section>
       <List title="Flaws to mention" items={condition.flaws} />
       <List title="What could be wrong" items={risks} />
       <List title="Tips" items={tips} />
       <div className="grid gap-2">
-        <Button onClick={() => scanStore.retry(scan.id, true)}>Look closer, about 20 seconds</Button>
+        <Button onClick={() => scanStore.retry(scan.id, true)}>Look closer, about 30 seconds</Button>
         <ConfirmButton
           question="Delete this item?"
           detail="Its photos and listing are removed from this phone. This can't be undone."
