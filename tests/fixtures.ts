@@ -4,7 +4,7 @@ import type { PriceResult, ReadyScan, ScanResult } from '@/lib/types';
 
 export function makeAnalysis(patch: Partial<Analysis> = {}): Analysis {
   return {
-    identification: { name: 'Ty Princess the Bear', maker: 'Ty', year: '1997', variant: 'PVC pellets', confidence: 90, nextPhoto: null },
+    identification: { name: 'Ty Princess the Bear', maker: 'Ty', year: '1997', variant: 'PVC pellets', look: 'purple plush, white rose', confidence: 90, nextPhoto: null },
     category: 'beanie',
     searchQuery: 'Ty Beanie Baby Princess Bear 1997 PVC',
     condition: { ebayGrade: 'Used', summary: 'Clean, with a creased swing tag.', flaws: ['Creased swing tag'] },

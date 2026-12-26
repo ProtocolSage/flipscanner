@@ -1,7 +1,7 @@
 import 'server-only';
 import { z } from 'zod';
 import { readEvents } from '../sse';
-import { serverConfig, type Effort } from './config';
+import { serverConfig } from './config';
 import { UserFacingError } from './errors';
 
 const BASE_URL = 'https://api.x.ai/v1';
@@ -133,7 +133,8 @@ interface Question<T> {
   /** Names the request in the log. */
   label: string;
   model: string;
-  effort: Effort;
+  /** How long it thinks first. Every model on the current list accepts these. */
+  effort: 'low' | 'medium';
   system: string;
   content: unknown[];
   schema: z.ZodType<T>;
@@ -176,7 +177,7 @@ export async function askGrok<T>(q: Question<T>): Promise<Answer<T>> {
         model: q.model,
         stream: true,
         store: false,
-        // grok-4.7 thinks at its highest setting unless told otherwise.
+        // Left out, grok-4.7 thinks at its highest setting.
         reasoning: { effort: q.effort },
         input: [
           { role: 'system', content: q.system },

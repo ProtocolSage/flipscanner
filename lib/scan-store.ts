@@ -156,13 +156,13 @@ export class ScanStore {
     this.patch(id, (s) => followEvidence(s, { ...s, soldPrices }));
   }
 
-  /** Tries a failed scan again, or rescans a finished one. */
-  retry(id: string) {
+  /** Tries a failed scan again, or rescans a finished one, with the careful model if asked. */
+  retry(id: string, closer = false) {
     if (this.scanning.has(id)) return;
     this.pricing.get(id)?.abort();
     this.patch(id, (s) => ({
       ...s,
-      state: { status: 'queued' },
+      state: { status: 'queued', closer },
       prices: undefined,
       previous: isReady(s) ? { state: s.state, prices: s.prices } : s.previous,
       rescanError: undefined,
@@ -223,6 +223,7 @@ export class ScanStore {
 
   private async run(scan: ScanRecord) {
     const { id } = scan;
+    const closer = scan.state.status === 'queued' && scan.state.closer === true;
     const abort = new AbortController();
     this.scanning.set(id, abort);
     this.patch(id, (s) => ({ ...s, state: { status: 'scanning', startedAt: Date.now() } }));
@@ -237,6 +238,7 @@ export class ScanStore {
           ...(categoryHint && { categoryHint }),
           ...(conditionHint && { conditionHint }),
           ...(note && { note }),
+          ...(closer && { closer }),
         },
         (news) => {
           this.report(id, { scan: news });
@@ -261,7 +263,7 @@ export class ScanStore {
       if (e instanceof ApiFailure && e.code === 'locked') {
         // Nothing was billed. Keep the scan in line until the code is entered.
         this.lock();
-        this.patch(id, (s) => ({ ...s, prices: undefined, state: { status: 'queued' } }));
+        this.patch(id, (s) => ({ ...s, prices: undefined, state: { status: 'queued', closer } }));
         return;
       }
       const message = messageOf(e);

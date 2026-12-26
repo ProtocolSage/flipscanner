@@ -56,6 +56,7 @@ export const analysisWireSchema = z.object({
     maker: z.string(),
     year: z.string(),
     variant: z.string(),
+    look: z.string(),
     confidence: z.number(),
     nextPhoto: z.string().nullable(),
   }),

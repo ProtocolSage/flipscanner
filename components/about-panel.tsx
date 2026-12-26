@@ -41,7 +41,7 @@ export function AboutPanel({ scan }: { scan: ReadyScan }) {
       <List title="What could be wrong" items={risks} />
       <List title="Tips" items={tips} />
       <div className="grid gap-2">
-        <Button onClick={() => scanStore.retry(scan.id)}>Scan again</Button>
+        <Button onClick={() => scanStore.retry(scan.id, true)}>Look closer, about 30 seconds</Button>
         <ConfirmButton
           question="Delete this item?"
           detail="Its photos and listing are removed from this phone. This can't be undone."

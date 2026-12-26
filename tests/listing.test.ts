@@ -25,7 +25,7 @@ it('repairs swapped, negative and non-finite numbers', () => {
   const a = normalizeAnalysis(
     makeAnalysis({
       estimate: { low: 20, high: 5, reasoning: '' },
-      identification: { name: ' ', maker: '', year: '', variant: '', confidence: 400, nextPhoto: null },
+      identification: { name: ' ', maker: '', year: '', variant: '', look: '', confidence: 400, nextPhoto: null },
     })
   );
   expect(a.estimate).toMatchObject({ low: 5, high: 20 });

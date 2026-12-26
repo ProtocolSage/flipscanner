@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiFailure } from '@/lib/api-client';
 import { ScanStore } from '@/lib/scan-store';
 import type { ScanStorage } from '@/lib/storage';
-import type { PhotoSet, PriceRequest, PriceResult, ScanNews, ScanRecord, ScanRequest, ScanResult } from '@/lib/types';
+import type { AnalyzeRequest, PhotoSet, PriceRequest, PriceResult, ScanNews, ScanRecord, ScanRequest, ScanResult } from '@/lib/types';
 import { makeAnalysis, makePrices, makeResult, makeScan } from './fixtures';
 
 const REQUEST: ScanRequest = { askingPrice: null, categoryHint: null, conditionHint: null, note: '' };
@@ -31,12 +31,12 @@ interface Call<R> { resolve: (r: R) => void; reject: (e: Error) => void; signal:
 const NAMED = (({ identification, category, searchQuery }) => ({ identification, category, searchQuery }))(makeAnalysis());
 
 function setup(initial: ScanRecord[] = [], storage = memoryStorage(initial)) {
-  const calls: (Call<ScanResult> & { news: (n: ScanNews) => void })[] = [];
+  const calls: (Call<ScanResult> & { body: AnalyzeRequest; news: (n: ScanNews) => void })[] = [];
   const priceCalls: (Call<PriceResult> & { body: PriceRequest })[] = [];
   const store = new ScanStore({
     storage: storage.storage,
     encode: async (p) => p.map(() => ({ data: 'x', mediaType: 'image/jpeg' })),
-    scan: (_body, news, signal) => new Promise((resolve, reject) => calls.push({ resolve, reject, signal, news })),
+    scan: (body, news, signal) => new Promise((resolve, reject) => calls.push({ resolve, reject, signal, body, news })),
     findPrices: (body, _news, signal) => new Promise((resolve, reject) => priceCalls.push({ resolve, reject, signal, body })),
   });
   const find = (id: string) => store.getSnapshot().scans.find((s) => s.id === id);
@@ -116,6 +116,24 @@ describe('ScanStore', () => {
     await tick();
     expect(find(id)?.prices?.status).toBe('done');
     expect(priceCalls).toHaveLength(2);
+  });
+
+  it('takes a closer look only when asked, and still does after the app was locked', async () => {
+    const { store, calls } = setup([makeScan()]);
+    await store.load();
+    store.retry('a', true);
+    await tick();
+    expect(calls[0].body.closer).toBe(true);
+    calls[0].reject(new ApiFailure('locked', 'Enter the access code.'));
+    await tick();
+    store.unlock();
+    await tick();
+    expect(calls[1].body.closer).toBe(true);
+    calls[1].resolve(makeResult());
+    await tick();
+    store.retry('a');
+    await tick();
+    expect(calls[2].body.closer).toBeUndefined();
   });
 
   it('stops the price search when the scan itself fails', async () => {

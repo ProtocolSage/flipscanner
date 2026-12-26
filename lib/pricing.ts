@@ -55,7 +55,8 @@ const FEE_RATE_ABOVE = 0.0235;
 
 const TARGET_MARGIN = 0.3;
 const MIN_MARGIN = 0.1;
-const MIN_CONFIDENCE = 60;
+/** Below this, the model isn't sure enough of what the item is to act on. */
+export const MIN_CONFIDENCE = 60;
 
 const cents = (n: number) => Math.round(n * 100) / 100;
 

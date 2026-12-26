@@ -8,7 +8,7 @@ import { streamEvents } from '@/lib/server/stream';
 import type { PriceNews, PriceResult, StreamEvent } from '@/lib/types';
 
 export const runtime = 'nodejs';
-export const maxDuration = 90;
+export const maxDuration = 100;
 
 const allow = createLimiter();
 

@@ -5,6 +5,7 @@ import { useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { scanStore } from '@/hooks/use-scans';
 import { listingText, sellUrl, soldSearchUrl, valuationOf } from '@/lib/ebay';
+import { MIN_CONFIDENCE } from '@/lib/pricing';
 import type { Progress } from '@/lib/scan-store';
 import { isReady, type ReadyScan, type ScanRecord } from '@/lib/types';
 import { AboutPanel } from './about-panel';
@@ -41,7 +42,8 @@ function ReadyItem({ scan, progress }: Props & { scan: ReadyScan }) {
   const { identification: id } = analysis;
   const [query, setQuery] = useState(analysis.searchQuery);
   const [copy, setCopy] = useState<'idle' | 'copied' | 'blocked'>('idle');
-  const facts = [id.maker, id.year, id.variant].filter(Boolean).join(', ');
+  const facts = [[id.maker, id.year, id.variant].filter(Boolean).join(', '), id.look].filter(Boolean).join('. ');
+  const unsure = id.confidence < MIN_CONFIDENCE && !result.closer && !scan.legacy;
 
   const copyAndOpen = () => {
     // Both have to start inside the tap. Safari blocks a copy or a new tab that comes later.
@@ -69,6 +71,13 @@ function ReadyItem({ scan, progress }: Props & { scan: ReadyScan }) {
         <div className="mx-auto max-w-lg px-5 pb-40 pt-7">
           <h1 className="font-display text-3xl font-bold leading-tight">{id.name}</h1>
           {facts && <p className="mt-1 text-soft">{facts}</p>}
+
+          {unsure && (
+            <div className="mt-4 flex items-center justify-between gap-3 rounded-[24px] bg-raised py-2 pl-5 pr-2">
+              <p>Grok is only {id.confidence}% sure of this.</p>
+              <Button variant="solid" onClick={() => scanStore.retry(scan.id, true)}>Look closer</Button>
+            </div>
+          )}
 
           {(scan.legacy || scan.rescanError) && (
             <div className="mt-5 rounded-[24px] bg-tang p-4 text-black">

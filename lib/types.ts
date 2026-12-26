@@ -6,6 +6,8 @@ export interface AnalyzeRequest {
   categoryHint?: CategoryId;
   conditionHint?: string;
   note?: string;
+  /** Use the careful model. Slower, for items the quick one wasn't sure of. */
+  closer?: boolean;
 }
 
 /** The item is already named, so the price search needs words, not photos. */
@@ -17,6 +19,7 @@ export interface PriceRequest extends Identified {
 export interface ScanResult {
   analysis: Analysis;
   model: string;
+  closer?: boolean;
   costUsd: number | null;
 }
 
@@ -71,7 +74,7 @@ export interface ReadyState {
 }
 
 export type ScanState =
-  | { status: 'queued' }
+  | { status: 'queued'; closer?: boolean }
   /** `name` appears as soon as the item is identified, before the listing is written. */
   | { status: 'scanning'; startedAt: number; name?: string }
   | { status: 'failed'; message: string }

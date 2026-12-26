@@ -16,6 +16,7 @@ export const analyzeRequestSchema = z.object({
   categoryHint: z.enum(CATEGORY_IDS).optional(),
   conditionHint: z.string().max(40).optional(),
   note: z.string().max(300).optional(),
+  closer: z.boolean().optional(),
 });
 
 const shortText = z.string().max(300);
@@ -26,6 +27,7 @@ export const priceRequestSchema = z.object({
     maker: shortText,
     year: shortText,
     variant: shortText,
+    look: shortText.default(''),
     confidence: z.number(),
     nextPhoto: shortText.nullable(),
   }),

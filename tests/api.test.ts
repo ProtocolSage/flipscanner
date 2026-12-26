@@ -181,16 +181,23 @@ describe('bad input', () => {
 });
 
 describe('a scan', () => {
-  it('asks for the schema, thinks at the low setting, and does not store photos at xAI', async () => {
+  it('asks the quick model for the schema, thinks briefly, and does not store photos at xAI', async () => {
     fetchMock.mockResolvedValue(xaiStream([message(makeAnalysis())]));
     const { json } = await call({ images: [IMAGE, IMAGE], note: 'plays clean' });
     const body = sent(0);
-    expect(body).toMatchObject({ model: 'grok-4.7', stream: true, store: false, reasoning: { effort: 'low' } });
+    expect(body).toMatchObject({ model: 'grok-4.3', stream: true, store: false, reasoning: { effort: 'low' } });
     expect(body.tools).toBeUndefined();
     expect(body.text.format).toMatchObject({ type: 'json_schema', strict: true });
     expect(body.text.format.schema.additionalProperties).toBe(false);
     expect(body.input[1].content.filter((c: { type: string }) => c.type === 'input_image')).toHaveLength(2);
-    expect(json).toMatchObject({ type: 'done', result: { model: 'grok-4.7', costUsd: 0.052 } });
+    expect(json).toMatchObject({ type: 'done', result: { model: 'grok-4.3', closer: false, costUsd: 0.052 } });
+  });
+
+  it('asks the careful model when the user wants a closer look', async () => {
+    fetchMock.mockResolvedValue(xaiStream([message(makeAnalysis())]));
+    const { json } = await call({ images: [IMAGE], closer: true });
+    expect(sent(0)).toMatchObject({ model: 'grok-4.7', reasoning: { effort: 'medium' } });
+    expect(json.result).toMatchObject({ closer: true });
   });
 
   it('names the item before the listing is written', async () => {
@@ -291,7 +298,8 @@ describe('a price search', () => {
   it('sends words, not photos, and caps the rounds of searching', async () => {
     fetchMock.mockResolvedValue(xaiStream([message({ comps: [] })]));
     await prices({ ...ITEM, note: 'creased tag' });
-    expect(sent(0)).toMatchObject({ tools: [{ type: 'web_search' }], max_turns: expect.any(Number) });
+    expect(sent(0)).toMatchObject({ model: 'grok-4.7', tools: [{ type: 'web_search' }], max_turns: 3 });
+    expect(JSON.stringify(sent(0).input)).toContain('purple plush, white rose');
     expect(JSON.stringify(sent(0).input)).toContain('creased tag');
     expect(JSON.stringify(sent(0).input)).not.toContain('input_image');
   });

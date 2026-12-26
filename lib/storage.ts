@@ -23,9 +23,24 @@ interface FlipDb extends DBSchema {
 const DB_NAME = 'flipscanner';
 const VERSION = 2;
 
-const pack = async (blob: Blob): Promise<StoredPhoto> => ({ bytes: await blob.arrayBuffer(), type: blob.type });
-const unpack = (photo: Stored): Blob =>
-  photo instanceof Blob ? photo : new Blob([photo.bytes], { type: photo.type });
+/** Each photo's bytes, read once. Safari can fail to read a Blob it has read before. */
+const packed = new WeakMap<Blob, Promise<StoredPhoto>>();
+
+function pack(blob: Blob): Promise<StoredPhoto> {
+  const known = packed.get(blob);
+  if (known) return known;
+  const reading = blob.arrayBuffer().then((bytes) => ({ bytes, type: blob.type }));
+  packed.set(blob, reading);
+  reading.catch(() => packed.delete(blob)); // Let the next save try again.
+  return reading;
+}
+
+function unpack(photo: Stored): Blob {
+  if (photo instanceof Blob) return photo;
+  const blob = new Blob([photo.bytes], { type: photo.type });
+  packed.set(blob, Promise.resolve(photo));
+  return blob;
+}
 
 let dbPromise: Promise<IDBPDatabase<FlipDb>> | null = null;
 

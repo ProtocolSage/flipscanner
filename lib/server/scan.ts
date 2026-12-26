@@ -14,23 +14,26 @@ import { serverConfig } from './config';
 import { PRICES_PROMPT, SCAN_PROMPT, buildPricesPrompt, buildScanPrompt } from './prompt';
 import { askGrok, type SearchAction } from './xai';
 
-const SCAN_TIMEOUT_MS = 75_000;
-const PRICES_TIMEOUT_MS = 75_000;
-/** Rounds of searching and reading. Each one adds several seconds. */
-const SEARCH_TURNS = 4;
+const QUICK_TIMEOUT_MS = 45_000;
+const CLOSER_TIMEOUT_MS = 90_000;
+const PRICES_TIMEOUT_MS = 60_000;
+/** Rounds of searching. Measured: two take about 8 seconds, four take about 40. */
+const SEARCH_TURNS = 3;
 
-/** Looks at the photos once: names the item, then writes the listing. */
+/** Looks at the photos: names the item, then writes the listing. */
 export async function scanItem(
   req: AnalyzeRequest,
   send: (news: ScanNews) => void,
   signal: AbortSignal
 ): Promise<ScanResult> {
-  const { model, effort } = serverConfig();
+  const { quickModel, carefulModel } = serverConfig();
+  const closer = req.closer === true;
+  const model = closer ? carefulModel : quickModel;
   let named = false;
   const { value, costUsd } = await askGrok({
     label: 'scan',
     model,
-    effort,
+    effort: closer ? 'medium' : 'low',
     system: SCAN_PROMPT,
     content: [
       ...req.images.map((img) => ({
@@ -41,7 +44,7 @@ export async function scanItem(
       { type: 'input_text', text: buildScanPrompt(req) },
     ],
     schema: analysisWireSchema,
-    timeoutMs: SCAN_TIMEOUT_MS,
+    timeoutMs: closer ? CLOSER_TIMEOUT_MS : QUICK_TIMEOUT_MS,
     signal,
     onStart: () => send({ type: 'looking' }),
     onText: (text) => {
@@ -52,7 +55,7 @@ export async function scanItem(
       send({ type: 'identified', item: normalizeIdentified(item.data) });
     },
   });
-  return { analysis: normalizeAnalysis(value), model, costUsd };
+  return { analysis: normalizeAnalysis(value), model, closer, costUsd };
 }
 
 function newsFrom(action: SearchAction): PriceNews | null {
@@ -72,10 +75,10 @@ export async function findPrices(
   send: (news: PriceNews) => void,
   signal: AbortSignal
 ): Promise<PriceResult> {
-  const { model } = serverConfig();
+  const { carefulModel } = serverConfig();
   const { value, sources, costUsd } = await askGrok({
     label: 'prices',
-    model,
+    model: carefulModel,
     effort: 'low',
     system: PRICES_PROMPT,
     content: [{ type: 'input_text', text: buildPricesPrompt(req) }],

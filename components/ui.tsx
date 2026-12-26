@@ -40,7 +40,10 @@ export function BlobImage({ blob, alt, className }: { blob: Blob; alt: string; c
       if (!img) return;
       const url = URL.createObjectURL(blob);
       img.src = url;
-      return () => URL.revokeObjectURL(url);
+      return () => {
+        img.removeAttribute('src'); // Safari reports a load cut off by the next line as an error.
+        URL.revokeObjectURL(url);
+      };
     },
     [blob]
   );
