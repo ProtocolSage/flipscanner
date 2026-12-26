@@ -298,7 +298,7 @@ describe('a price search', () => {
   it('sends words, not photos, and caps the rounds of searching', async () => {
     fetchMock.mockResolvedValue(xaiStream([message({ comps: [] })]));
     await prices({ ...ITEM, note: 'creased tag' });
-    expect(sent(0)).toMatchObject({ model: 'grok-4.7', tools: [{ type: 'web_search' }], max_turns: 3 });
+    expect(sent(0)).toMatchObject({ model: 'grok-4.7', tools: [{ type: 'web_search' }], max_turns: 1 });
     expect(JSON.stringify(sent(0).input)).toContain('purple plush, white rose');
     expect(JSON.stringify(sent(0).input)).toContain('creased tag');
     expect(JSON.stringify(sent(0).input)).not.toContain('input_image');

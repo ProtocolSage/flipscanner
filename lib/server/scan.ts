@@ -17,8 +17,11 @@ import { askGrok, type SearchAction } from './xai';
 const QUICK_TIMEOUT_MS = 45_000;
 const CLOSER_TIMEOUT_MS = 90_000;
 const PRICES_TIMEOUT_MS = 60_000;
-/** Rounds of searching. Measured: two take about 8 seconds, four take about 40. */
-const SEARCH_TURNS = 3;
+/**
+ * Rounds of searching. One round of parallel searches already finds the item
+ * itself. Measured, every further round added 10 to 20 seconds and 5 cents.
+ */
+const SEARCH_TURNS = 1;
 
 /** Looks at the photos: names the item, then writes the listing. */
 export async function scanItem(
