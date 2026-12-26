@@ -42,7 +42,7 @@ Record prices only from pages you saw in this session.
 - kind "sold": the page states a completed sale at that price.
 - kind "asking": a live listing.
 - kind "guide": a price guide or an average.
-- differs: how the page's item differs from the reseller's, in six words or fewer, such as "gold, not black" or "smaller, no base". Compare maker, version, color, material and size. Leave it empty when nothing on the page contradicts the description. A detail the page leaves out is not a difference.
+- conflict: null when the page could show the very same item. Otherwise the clearest thing that rules it out, such as a different maker, version, year, color or material: page is what the page says ("gold"), item is what the reseller's description says instead ("black"), each in one to four words. Both have to be impossible at once. "Marble" and "square" can describe one base, so they are no conflict. Neither is anything the description doesn't mention, such as size, or whether it is used.
 - url is the exact page that shows the price. Match condition as closely as you can. Leave out shipping.
 - Return an empty comps array when you find nothing that matches. Never fill gaps from memory. A made-up price costs the reseller real money.
 
@@ -60,7 +60,8 @@ export function buildScanPrompt(req: AnalyzeRequest): string {
   ].join('\n');
 }
 
-export function buildPricesPrompt(req: PriceRequest): string {
+/** Everything known about the item, in the words the price search is given. */
+export function describeItem(req: PriceRequest): string {
   const { name, maker, year, variant, look } = req.identification;
   return [
     `Item: ${name}`,
@@ -68,8 +69,10 @@ export function buildPricesPrompt(req: PriceRequest): string {
     ...(year ? [`Year: ${year}`] : []),
     ...(variant ? [`Version: ${variant}`] : []),
     ...(look ? [`Looks like: ${look}`] : []),
-    `Search words to start from: ${req.searchQuery}`,
     ...(req.conditionHint ? [`Condition: ${req.conditionHint}`] : []),
     ...noteLine(req.note),
   ].join('\n');
 }
+
+export const buildPricesPrompt = (req: PriceRequest): string =>
+  `${describeItem(req)}\nSearch words to start from: ${req.searchQuery}`;

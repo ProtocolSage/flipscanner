@@ -255,7 +255,7 @@ describe('a scan', () => {
 describe('a price search', () => {
   const { identification, category, searchQuery } = makeAnalysis();
   const ITEM = { identification, category, searchQuery };
-  const comp = (url: string) => ({ title: 'x', price: 900, kind: 'sold' as const, differs: '', source: 's', url, date: null });
+  const comp = (url: string) => ({ title: 'x', price: 900, kind: 'sold' as const, conflict: null, source: 's', url, date: null });
   const prices = (body: unknown = ITEM) => call(body, { path: 'prices' });
 
   it('is not thrown off by narration, which once made a good answer unreadable', async () => {
@@ -293,6 +293,15 @@ describe('a price search', () => {
     const { json } = await prices();
     const { comps } = json.result as { comps: { sourced: boolean }[] };
     expect(comps.map((c) => c.sourced)).toEqual([true, false]);
+  });
+
+  it('checks a claimed difference against what the item is known to be', async () => {
+    const url = 'https://worthpoint.com/item/1';
+    const claims = [{ page: 'pink', item: 'purple' }, { page: 'used', item: 'new' }, null];
+    fetchMock.mockResolvedValue(xaiStream([search({ type: 'open_page', url }), message({ comps: claims.map((conflict) => ({ ...comp(url), conflict })) })]));
+    const { json } = await prices();
+    const { comps } = json.result as { comps: { differs: string }[] };
+    expect(comps.map((c) => c.differs)).toEqual(['pink, not purple', '', '']);
   });
 
   it('sends words, not photos, and caps the rounds of searching', async () => {

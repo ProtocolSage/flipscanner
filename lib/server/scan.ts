@@ -11,7 +11,7 @@ import { checkComps } from '../evidence';
 import { completedFields } from '../partial-json';
 import type { AnalyzeRequest, PriceNews, PriceRequest, PriceResult, ScanNews, ScanResult } from '../types';
 import { serverConfig } from './config';
-import { PRICES_PROMPT, SCAN_PROMPT, buildPricesPrompt, buildScanPrompt } from './prompt';
+import { PRICES_PROMPT, SCAN_PROMPT, buildPricesPrompt, buildScanPrompt, describeItem } from './prompt';
 import { askGrok, type SearchAction } from './xai';
 
 const QUICK_TIMEOUT_MS = 45_000;
@@ -92,5 +92,5 @@ export async function findPrices(
       if (news) send(news);
     },
   });
-  return { comps: checkComps(normalizeComps(value.comps), sources), costUsd };
+  return { comps: checkComps(normalizeComps(value.comps), sources, describeItem(req)), costUsd };
 }

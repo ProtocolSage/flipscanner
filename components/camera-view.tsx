@@ -37,7 +37,10 @@ const TROUBLE = {
 
 const HINTS = ['Front of the item', 'Back or label', 'Any tag, close up', 'Any damage'];
 
-export function CameraView({ scans, progress, shot, setShot }: Pick<Snapshot, 'scans' | 'progress'> & {
+export function CameraView({ scans, progress, loaded, shot, setShot }: Pick<
+  Snapshot,
+  'scans' | 'progress' | 'loaded'
+> & {
   shot: Shot;
   setShot: Dispatch<SetStateAction<Shot>>;
 }) {
@@ -144,7 +147,8 @@ export function CameraView({ scans, progress, shot, setShot }: Pick<Snapshot, 's
 
           <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col items-end gap-2 p-2 *:pointer-events-auto">
             <div className="w-full">
-              <ScanBanner scans={scans} progress={progress} />
+              {/* Waits for saved items, so an old result never shows up as new. */}
+              {loaded && <ScanBanner scans={scans} progress={progress} />}
             </div>
             {torch !== null && (
               <IconButton

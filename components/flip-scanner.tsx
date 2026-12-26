@@ -43,7 +43,7 @@ export function FlipScanner({ unlocked: initiallyUnlocked }: { unlocked: boolean
           free up space, then reload.
         </p>
       )}
-      {route.view === 'scan' && <CameraView scans={scans} progress={progress} shot={shot} setShot={setShot} />}
+      {route.view === 'scan' && <CameraView scans={scans} progress={progress} loaded={loaded} shot={shot} setShot={setShot} />}
       {route.view === 'items' && <ItemsView scans={scans} progress={progress} loaded={loaded} />}
       {route.view === 'item' &&
         (open ? (

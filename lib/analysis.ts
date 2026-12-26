@@ -44,8 +44,8 @@ const compSchema = z.object({
   title: z.string(),
   price: z.number(),
   kind: z.enum(['sold', 'asking', 'guide']),
-  /** How the page's item differs from this one. Empty when it doesn't. */
-  differs: z.string(),
+  /** One way the page's item can't be this item, with both sides named. */
+  conflict: z.object({ page: z.string(), item: z.string() }).nullable(),
   source: z.string(),
   url: z.string().nullable(),
   date: z.string().nullable(),
@@ -126,12 +126,9 @@ export function normalizeIdentified(raw: Identified): Identified {
   };
 }
 
-/** A model asked for "nothing" may write it out. */
-const NOTHING = /^\W*(none|nothing|no differences?|n\/?a|same( item)?|identical)?\W*$/i;
-
 export const normalizeComps = (raw: WireComp[]): WireComp[] =>
   raw
-    .map((c) => ({ ...c, price: amount(c.price), differs: NOTHING.test(c.differs) ? '' : c.differs.trim() }))
+    .map((c) => ({ ...c, price: amount(c.price) }))
     .filter((c) => c.price > 0)
     .slice(0, 12);
 
