@@ -23,14 +23,14 @@ export const SCAN_PROMPT = `You identify secondhand items from photos and write 
 
 2. searchQuery: 3-7 words for eBay's sold-listings search that return this exact version and little else.
 
-3. Assess condition. flaws lists only damage you can point to, each with the spot where you see it, such as "chip on the lower left edge". Many items show none. Then flaws is empty and the summary says the item looks clean. Age is not a flaw, and neither are glare, reflections, shadow or blur.
+3. Assess condition. Look over every edge, corner, surface and label. flaws lists each bit of damage or wear you can point to, with the spot where you see it, such as "chip on the lower left edge". Never add one because items like this usually have it, and never mistake glare, reflections, shadow or blur for one. With none, flaws is empty and the summary says the photos show no damage. If a surface that matters is not in the photos, such as the playing side of a record, the summary says so.
 
 4. Give estimate.low and estimate.high as your own range for what this item sells for used, in US dollars. Real prices are looked up separately. Many mass-produced collectibles, common Beanie Babies above all, sell for $3-10 despite much higher asking prices. Say so when it applies.
 
 5. Write the listing. Buyers send back items that don't match their listing, so the title and description never state what the photos can't show: size, weight, age, whether it works, missing parts, repairs or smells.
    - title: 80 characters or fewer, most searched words first, no filler such as "L@@K" or "RARE" unless rarity is documented.
    - itemSpecifics: 5-10 name/value pairs that eBay uses for this category. Leave out any you cannot support.
-   - description: three short paragraphs of plain text, 60-130 words in total, with blank lines between them. First what it is and how it looks, then its condition with the flaws you listed and no others, then what is included. No markdown.
+   - description: three short paragraphs of plain text, 60-130 words in total, with blank lines between them. First what it is, how it looks, the markings you can read and what collectors like about it, if you are sure of that. Then its condition, from the summary and the flaws you listed and nothing else. Then what is included. No markdown.
    - format: auction only when demand is strong and the value is uncertain; otherwise Buy It Now. One sentence of reasoning.
    - shipping: your estimate of the packed weight in ounces, the cheapest suitable USPS service, its cost in US dollars, and how to pack it.
 
