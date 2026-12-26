@@ -15,11 +15,11 @@ import { PRICES_PROMPT, SCAN_PROMPT, buildPricesPrompt, buildScanPrompt } from '
 import { askGrok, type SearchAction } from './xai';
 
 const QUICK_TIMEOUT_MS = 45_000;
-const CLOSER_TIMEOUT_MS = 90_000;
+const CLOSER_TIMEOUT_MS = 75_000;
 const PRICES_TIMEOUT_MS = 60_000;
 /**
  * Rounds of searching. One round of parallel searches already finds the item
- * itself. Measured, every further round added 10 to 20 seconds and 5 cents.
+ * itself. Measured, more rounds took 40 to 57 seconds instead of 12.
  */
 const SEARCH_TURNS = 1;
 
@@ -36,7 +36,6 @@ export async function scanItem(
   const { value, costUsd } = await askGrok({
     label: 'scan',
     model,
-    effort: closer ? 'medium' : 'low',
     system: SCAN_PROMPT,
     content: [
       ...req.images.map((img) => ({
@@ -78,11 +77,10 @@ export async function findPrices(
   send: (news: PriceNews) => void,
   signal: AbortSignal
 ): Promise<PriceResult> {
-  const { carefulModel } = serverConfig();
+  const { quickModel } = serverConfig();
   const { value, sources, costUsd } = await askGrok({
     label: 'prices',
-    model: carefulModel,
-    effort: 'low',
+    model: quickModel,
     system: PRICES_PROMPT,
     content: [{ type: 'input_text', text: buildPricesPrompt(req) }],
     schema: compsWireSchema,

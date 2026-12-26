@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { WireComp } from '@/lib/analysis';
 import { checkComps, safeUrl, urlKey } from '@/lib/evidence';
 
-const comp = (url: string | null): WireComp => ({ title: 't', price: 5, kind: 'sold', match: 'same', source: 's', url, date: null });
+const comp = (url: string | null): WireComp => ({ title: 't', price: 5, kind: 'sold', differs: '', source: 's', url, date: null });
 const sourced = (url: string | null, sources: string[]) => checkComps([comp(url)], sources)[0].sourced;
 
 describe('checkComps', () => {

@@ -98,7 +98,7 @@ function fromPrices(
 
 /** Lookalikes only count when no price for the item itself was found. */
 function closest(comps: Comp[]): { prices: number[]; sameItem: boolean } {
-  const same = comps.filter((c) => c.match === 'same');
+  const same = comps.filter((c) => !c.differs);
   return { prices: (same.length > 0 ? same : comps).map((c) => c.price), sameItem: same.length > 0 };
 }
 

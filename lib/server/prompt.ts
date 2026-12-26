@@ -42,7 +42,7 @@ Record prices only from pages you saw in this session.
 - kind "sold": the page states a completed sale at that price.
 - kind "asking": a live listing.
 - kind "guide": a price guide or an average.
-- match "same": the same item in the same version, material, color and size, as far as the page shows. match "similar": the same kind of thing, but it differs in any of those. Look for the same item first.
+- differs: how the page's item differs from the reseller's, in six words or fewer, such as "gold, not black" or "smaller, no base". Compare maker, version, color, material and size. Leave it empty when nothing on the page contradicts the description. A detail the page leaves out is not a difference.
 - url is the exact page that shows the price. Match condition as closely as you can. Leave out shipping.
 - Return an empty comps array when you find nothing that matches. Never fill gaps from memory. A made-up price costs the reseller real money.
 

@@ -9,9 +9,9 @@ function positiveInt(value: string | undefined, fallback: number): number {
 export function serverConfig() {
   return {
     apiKey: process.env.XAI_API_KEY ?? '',
-    /** Names items and writes listings. Several times faster than the careful one. */
+    /** Does every first pass and price search. Two to three times faster than the careful one. */
     quickModel: process.env.XAI_QUICK_MODEL || 'grok-4.3',
-    /** Judges prices, and takes a closer look when the quick one isn't sure. */
+    /** Takes a closer look when the quick one isn't sure. */
     carefulModel: process.env.XAI_CAREFUL_MODEL || 'grok-4.7',
     imageModel: process.env.XAI_IMAGE_MODEL || 'grok-imagine-image-2.0',
     accessCode: (process.env.ACCESS_CODE ?? '').trim(),

@@ -196,7 +196,7 @@ describe('a scan', () => {
   it('asks the careful model when the user wants a closer look', async () => {
     fetchMock.mockResolvedValue(xaiStream([message(makeAnalysis())]));
     const { json } = await call({ images: [IMAGE], closer: true });
-    expect(sent(0)).toMatchObject({ model: 'grok-4.7', reasoning: { effort: 'medium' } });
+    expect(sent(0)).toMatchObject({ model: 'grok-4.7', reasoning: { effort: 'low' } });
     expect(json.result).toMatchObject({ closer: true });
   });
 
@@ -255,7 +255,7 @@ describe('a scan', () => {
 describe('a price search', () => {
   const { identification, category, searchQuery } = makeAnalysis();
   const ITEM = { identification, category, searchQuery };
-  const comp = (url: string) => ({ title: 'x', price: 900, kind: 'sold' as const, match: 'same' as const, source: 's', url, date: null });
+  const comp = (url: string) => ({ title: 'x', price: 900, kind: 'sold' as const, differs: '', source: 's', url, date: null });
   const prices = (body: unknown = ITEM) => call(body, { path: 'prices' });
 
   it('is not thrown off by narration, which once made a good answer unreadable', async () => {
@@ -298,7 +298,7 @@ describe('a price search', () => {
   it('sends words, not photos, and caps the rounds of searching', async () => {
     fetchMock.mockResolvedValue(xaiStream([message({ comps: [] })]));
     await prices({ ...ITEM, note: 'creased tag' });
-    expect(sent(0)).toMatchObject({ model: 'grok-4.7', tools: [{ type: 'web_search' }], max_turns: 1 });
+    expect(sent(0)).toMatchObject({ model: 'grok-4.3', tools: [{ type: 'web_search' }], max_turns: 1 });
     expect(JSON.stringify(sent(0).input)).toContain('purple plush, white rose');
     expect(JSON.stringify(sent(0).input)).toContain('creased tag');
     expect(JSON.stringify(sent(0).input)).not.toContain('input_image');

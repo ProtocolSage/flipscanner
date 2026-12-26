@@ -30,8 +30,11 @@ it('repairs swapped, negative and non-finite numbers', () => {
   );
   expect(a.estimate).toMatchObject({ low: 5, high: 20 });
   expect(a.identification).toMatchObject({ name: 'Unidentified item', confidence: 100 });
-  const comp = { title: 'x', kind: 'sold' as const, match: 'same' as const, source: '', url: null, date: null };
+  const comp = { title: 'x', kind: 'sold' as const, differs: '', source: '', url: null, date: null };
   expect(normalizeComps([-5, 0, NaN, 9.999].map((price) => ({ ...comp, price }))).map((c) => c.price)).toEqual([10]);
+  const differs = (text: string) => normalizeComps([{ ...comp, price: 5, differs: text }])[0].differs;
+  expect(['', ' ', 'None', 'none.', 'N/A', 'no difference', 'Same item'].map(differs)).toEqual(Array(7).fill(''));
+  expect([' gold, not black ', 'no base', 'nothing on base'].map(differs)).toEqual(['gold, not black', 'no base', 'nothing on base']);
 });
 
 it('builds a sold-items search', () => {

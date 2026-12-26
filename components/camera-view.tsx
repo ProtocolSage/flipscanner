@@ -23,13 +23,25 @@ export interface Shot {
 }
 export const EMPTY_SHOT: Shot = { photos: [], buying: false, asking: '', details: EMPTY_DETAILS };
 
+const TROUBLE = {
+  denied: {
+    title: 'Camera access is off',
+    help: 'Allow the camera for this site in your browser settings, then try again. You can still use photos you have.',
+  },
+  missing: { title: 'No camera here', help: 'Use photos you already have.' },
+  stuck: {
+    title: "The camera isn't responding",
+    help: 'Another app may be using it. Close that app, then try again.',
+  },
+} as const;
+
 const HINTS = ['Front of the item', 'Back or label', 'Any tag, close up', 'Any damage'];
 
 export function CameraView({ scans, progress, shot, setShot }: Pick<Snapshot, 'scans' | 'progress'> & {
   shot: Shot;
   setShot: Dispatch<SetStateAction<Shot>>;
 }) {
-  const { videoRef, status, dark, torch, toggleTorch, capture } = useCamera();
+  const { videoRef, status, dark, torch, toggleTorch, capture, restart } = useCamera();
   const [flash, setFlash] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -39,6 +51,7 @@ export function CameraView({ scans, progress, shot, setShot }: Pick<Snapshot, 's
   const patch = (p: Partial<Shot>) => setShot((s) => ({ ...s, ...p }));
   const full = shot.photos.length >= MAX_PHOTOS;
   const price = parsePrice(shot.asking);
+  const trouble = status === 'starting' || status === 'live' ? null : TROUBLE[status];
   const priceInvalid = shot.buying && shot.asking.trim() !== '' && price === null;
   const needsPrice = shot.buying && price === null;
   const working = scans.filter(isWorking).length;
@@ -114,17 +127,16 @@ export function CameraView({ scans, progress, shot, setShot }: Pick<Snapshot, 's
           <video ref={videoRef} playsInline muted autoPlay aria-label="Camera" className={`size-full object-cover ${status === 'live' ? '' : 'opacity-0'}`} />
           {flash > 0 && <span key={flash} aria-hidden className="pointer-events-none absolute inset-0 animate-blink bg-white" />}
 
-          {(status === 'denied' || status === 'unavailable') && (
-            <div className="absolute inset-0 grid place-content-center gap-4 p-8 text-center">
-              <p className="font-display text-2xl font-bold">
-                {status === 'denied' ? 'Camera access is off' : 'No camera here'}
-              </p>
-              <p className="text-soft">
-                {status === 'denied'
-                  ? 'Allow the camera for this site in your browser settings, then reload. You can still use photos you have.'
-                  : 'Use photos you already have.'}
-              </p>
-              <Button variant="lemon" onClick={() => libraryRef.current?.click()} disabled={busy || full}>
+          {trouble && (
+            <div className="absolute inset-0 grid place-content-center gap-3 p-8 text-center">
+              <p className="font-display text-2xl font-bold">{trouble.title}</p>
+              <p className="text-soft">{trouble.help}</p>
+              {status !== 'missing' && <Button variant="lemon" className="mt-2" onClick={restart}>Try again</Button>}
+              <Button
+                variant={status === 'missing' ? 'lemon' : 'solid'}
+                onClick={() => libraryRef.current?.click()}
+                disabled={busy || full}
+              >
                 Choose photos
               </Button>
             </div>

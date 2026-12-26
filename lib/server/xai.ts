@@ -133,8 +133,6 @@ interface Question<T> {
   /** Names the request in the log. */
   label: string;
   model: string;
-  /** How long it thinks first. Every model on the current list accepts these. */
-  effort: 'low' | 'medium';
   system: string;
   content: unknown[];
   schema: z.ZodType<T>;
@@ -165,7 +163,7 @@ export async function askGrok<T>(q: Question<T>): Promise<Answer<T>> {
     const tokens = usage
       ? ` in=${usage.input_tokens} out=${usage.output_tokens} thinking=${usage.output_tokens_details?.reasoning_tokens ?? 0} cost=$${usd(usage.cost_in_usd_ticks) ?? '?'}`
       : '';
-    const line = `[xai] ${q.label} ${outcome} in ${seconds()}s, first text ${firstText || 'never'}, ${q.model} ${q.effort}${tokens}`;
+    const line = `[xai] ${q.label} ${outcome} in ${seconds()}s, first text ${firstText || 'never'}, ${q.model}${tokens}`;
     if (outcome === 'ok') console.log(line);
     else console.error(line);
   };
@@ -177,8 +175,9 @@ export async function askGrok<T>(q: Question<T>): Promise<Answer<T>> {
         model: q.model,
         stream: true,
         store: false,
-        // Left out, grok-4.7 thinks at its highest setting.
-        reasoning: { effort: q.effort },
+        // Left out, grok-4.7 thinks at its highest setting. Measured on a real scan,
+        // medium took 49 seconds and found little that low hadn't in 20.
+        reasoning: { effort: 'low' },
         input: [
           { role: 'system', content: q.system },
           { role: 'user', content: q.content },
